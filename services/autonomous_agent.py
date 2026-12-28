@@ -5,6 +5,7 @@ channel per day, so distribution looks like a human drip, not a firehose.
 """
 from datetime import datetime, timedelta, timezone
 import os
+from uuid import UUID
 
 from config.settings import (
     AGENT_AUTONOMY,
@@ -53,6 +54,10 @@ def _authorized(camp_repo, campaign_id: str) -> bool:
     A fresh check per decision means an owner revocation takes effect on the
     very next agent decision, not after a restart."""
     return camp_repo.is_promotion_approved(campaign_id)
+
+
+def _short_video_output_path(queue_item_id: str | UUID) -> str:
+    return os.path.join("media", "shorts", f"short-{str(queue_item_id)[:8]}.mp4")
 
 
 def run_daily_grind():
@@ -486,7 +491,7 @@ def run_daily_grind():
                     set_status(item["id"], "skipped",
                                error="campaign no longer promotion-authorized")
                     continue
-                out = os.path.join("media", "shorts", f"short-{item['id'][:8]}.mp4")
+                out = _short_video_output_path(item["id"])
                 set_status(item["id"], "generating")
                 try:
                     path = render_short(pkg, out)

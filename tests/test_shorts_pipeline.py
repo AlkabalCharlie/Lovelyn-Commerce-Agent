@@ -2,6 +2,8 @@
 duplicate prevention, authorization. All network/media operations mocked or
 isolated; NEVER touches the real YouTube channel or real financial events."""
 import json
+import os
+from uuid import UUID
 from unittest.mock import patch
 
 import pytest
@@ -28,6 +30,14 @@ PKG = {
     "tags": ["debt payoff", "budgeting"],
     "disclosure": "Disclosure: this is our own product.",
 }
+
+
+def test_short_video_output_path_accepts_database_uuid():
+    from services.autonomous_agent import _short_video_output_path
+
+    queue_item_id = UUID("12345678-1234-5678-1234-567812345678")
+    assert _short_video_output_path(queue_item_id) == os.path.join(
+        "media", "shorts", "short-12345678.mp4")
 
 
 # --- 1. Package generation ---------------------------------------------------
