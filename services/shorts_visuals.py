@@ -12,7 +12,16 @@ gestures; motion is real per-frame animation, not a static slideshow.
 """
 import math
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
+
+
+def _font(size: int):
+    for name in ("arialbd.ttf", "arial.ttf", "DejaVuSans-Bold.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
 
 # Same canvas as shorts_renderer (1080x1920) - duplicated here to avoid a
 # circular import; a shared constants module would work too if this grows.
@@ -163,9 +172,8 @@ def draw_scene(scene: Scene, frame_idx: int, fps: int) -> Image.Image:
               end=(math.degrees(ang) + 90) % 360, fill=(190, 196, 214), width=8)
         _person(d, int(bx - ball_r - 60 * (1 - t)), horizon, 1.25, CHAR_A,
                 frame_idx / fps, pose="point")
-        d.text((W // 2 - 330, SAFE_TOP + 60), "SNOWBALL", font=None if False
-               else __import__("PIL.ImageFont", fromlist=["truetype"])
-               .truetype("arialbd.ttf", 84), fill=GOLD)
+        d.text((W // 2 - 330, SAFE_TOP + 60), "SNOWBALL",
+               font=_font(84), fill=GOLD)
 
     elif kind == "avalanche":
         _ground(d, horizon)
@@ -243,8 +251,7 @@ def draw_scene(scene: Scene, frame_idx: int, fps: int) -> Image.Image:
         bw, bh = int(560 * pulse), 130
         bx, by = cx - bw // 2, horizon - 300
         d.rounded_rectangle([bx, by, bx + bw, by + bh], radius=34, fill=GOLD)
-        fnt = __import__("PIL.ImageFont", fromlist=["truetype"]).truetype(
-            "arialbd.ttf", 56)
+        fnt = _font(56)
         d.text((bx + 60, by + 34), "GET THE PACK", font=fnt, fill=(40, 30, 0))
         # downward arrow bounce (motion)
         ay = by - 90 + int(math.sin(t * 2 * math.pi) * 18)
@@ -265,8 +272,7 @@ def draw_scene(scene: Scene, frame_idx: int, fps: int) -> Image.Image:
                 pose="point", flip=True)
         # animated question burst
         qx, qy = cx, horizon - 430 + int(math.sin(t * 2 * math.pi) * 16)
-        fnt = __import__("PIL.ImageFont", fromlist=["truetype"]).truetype(
-            "arialbd.ttf", 150)
+        fnt = _font(150)
         d.text((qx - 36, qy), "?", font=fnt, fill=GOLD)
         for k in range(6):
             ang = math.radians(k * 60 + t * 40)

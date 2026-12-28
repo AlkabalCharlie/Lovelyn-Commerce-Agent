@@ -75,17 +75,24 @@ def test_missing_ffmpeg_raises_clean_error(monkeypatch):
         shorts_renderer.render_short(PKG, "/tmp/x.mp4")
 
 
-def test_real_render_produces_mp4(tmp_path):
-    """Milestone C verification (skipped when ffmpeg/TTS unavailable, e.g. CI)."""
-    from services.shorts_renderer import render_short
+def test_real_render_produces_mp4(tmp_path, monkeypatch):
+    """Render a real MP4 while keeping TTS deterministic and offline."""
+    from services import shorts_renderer
     if ffmpeg_missing():
         pytest.skip("ffmpeg not on PATH")
-    try:
-        import pyttsx3  # noqa: F401
-    except ImportError:
-        pytest.skip("no local TTS")
+
+    def fake_narration(text, out_path):
+        import wave
+        with wave.open(out_path, "wb") as audio:
+            audio.setnchannels(1)
+            audio.setsampwidth(2)
+            audio.setframerate(24000)
+            audio.writeframes(b"\0\0" * (24000 * 3 + 12000))
+        return 3.5
+
+    monkeypatch.setattr(shorts_renderer, "_narration_wav", fake_narration)
     out = tmp_path / "short.mp4"
-    result = render_short(PKG, str(out))
+    result = shorts_renderer.render_short(PKG, str(out))
     assert result and out.exists() and out.stat().st_size > 50_000
 
 

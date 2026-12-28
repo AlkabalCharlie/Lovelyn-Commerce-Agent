@@ -237,3 +237,110 @@ class BuyerIntelRunRepository:
                 "SELECT * FROM buyer_intel_runs WHERE run_date = :d"),
                 {"d": run_date}).mappings().first()
         return dict(row) if row else None
+
+
+class ProductIdeaRepository:
+    """Owner-reviewed digital-product hypotheses derived from buyer needs."""
+
+    VALID_STATUSES = ("proposed", "approved", "rejected", "product_created")
+
+    def ensure_proposal(self, idea: dict) -> bool:
+        """Insert one idea per buyer need; never overwrite an owner decision."""
+        import json
+        with engine.begin() as connection:
+            result = connection.execute(text(
+                "INSERT INTO product_ideas "
+                "(need_id, title, problem, target_audience, proposed_format, "
+                "desired_features, outline, intent_score, confidence, "
+                "evidence_count, source_urls, price_sensitivity, "
+                "latest_evidence_at) "
+                "VALUES (:need_id, :title, :problem, :audience, :format, "
+                "CAST(:features AS jsonb), CAST(:outline AS jsonb), :score, "
+                ":confidence, :count, CAST(:urls AS jsonb), :price_note, "
+                "CAST(:latest AS timestamptz)) "
+                "ON CONFLICT (need_id) DO NOTHING RETURNING id"),
+                {"need_id": idea["need_id"], "title": idea["title"],
+                 "problem": idea["problem"],
+                 "audience": idea["target_audience"],
+                 "format": idea["proposed_format"],
+                 "features": json.dumps(idea["desired_features"]),
+                 "outline": json.dumps(idea["outline"]),
+                 "score": idea["intent_score"],
+                 "confidence": idea["confidence"],
+                 "count": idea["evidence_count"],
+                 "urls": json.dumps(idea["source_urls"]),
+                 "price_note": idea["price_sensitivity"],
+                 "latest": idea["latest_evidence_at"]})
+            return result.first() is not None
+
+    def list_ideas(self, status: str = "all") -> list:
+        if status != "all" and status not in self.VALID_STATUSES:
+            raise ValueError(f"Invalid product idea status: {status}")
+        query = (
+            "SELECT i.*, p.name AS created_product_name, "
+            "p.price AS created_product_price, "
+            "c.headline AS campaign_headline, c.status AS campaign_status "
+            "FROM product_ideas i "
+            "LEFT JOIN products p ON p.id = i.product_id "
+            "LEFT JOIN campaigns c ON c.id = i.campaign_id")
+        params = {}
+        if status != "all":
+            query += " WHERE i.status = :status"
+            params["status"] = status
+        query += " ORDER BY i.intent_score DESC, i.evidence_count DESC, i.created_at DESC"
+        with engine.connect() as connection:
+            rows = connection.execute(text(query), params).mappings().all()
+        return [dict(row) for row in rows]
+
+    def set_review_status(self, idea_id: str, status: str) -> bool:
+        if status not in ("approved", "rejected"):
+            raise ValueError(f"Invalid review status: {status}")
+        with engine.begin() as connection:
+            result = connection.execute(text(
+                "UPDATE product_ideas SET status = :status, updated_at = now() "
+                "WHERE id = :id AND status = 'proposed'"),
+                {"status": status, "id": idea_id})
+            return result.rowcount == 1
+
+    def create_product_for_idea(self, idea_id: str, product, campaign: dict,
+                                verified_facts: list) -> tuple[str, str]:
+        """Atomically create a product + draft campaign from an owner-approved idea."""
+        if not verified_facts:
+            raise ValueError("At least one owner-verified product fact is required.")
+        import json
+        with engine.begin() as connection:
+            idea = connection.execute(text(
+                "SELECT status FROM product_ideas WHERE id = :id FOR UPDATE"),
+                {"id": idea_id}).first()
+            if not idea or idea[0] != "approved":
+                raise ValueError("Only an approved product idea can be launched.")
+
+            product_id = connection.execute(text(
+                "INSERT INTO products "
+                "(url, name, revenue_model, status, merchant, image_url, "
+                "affiliate_url, description, price, enrich_attempted, needs_facts) "
+                "VALUES (:url, :name, :model, :status, :merchant, :image, "
+                ":checkout, :description, :price, TRUE, FALSE) RETURNING id"),
+                {"url": product.url, "name": product.name,
+                 "model": product.revenue_model, "status": product.status,
+                 "merchant": product.merchant, "image": product.image_url,
+                 "checkout": product.affiliate_url,
+                 "description": product.description, "price": product.price}
+            ).scalar_one()
+            campaign_id = connection.execute(text(
+                "INSERT INTO campaigns "
+                "(product_id, campaign_type, headline, body, status, promotion_approved) "
+                "VALUES (:product_id, :type, :headline, :body, 'draft', FALSE) "
+                "RETURNING id"),
+                {"product_id": product_id, "type": campaign["type"],
+                 "headline": campaign["headline"], "body": campaign["body"]}
+            ).scalar_one()
+            connection.execute(text(
+                "UPDATE product_ideas SET status = 'product_created', "
+                "verified_facts = CAST(:facts AS jsonb), product_id = :product_id, "
+                "campaign_id = :campaign_id, updated_at = now() "
+                "WHERE id = :id"),
+                {"facts": json.dumps(verified_facts),
+                 "product_id": product_id, "campaign_id": campaign_id,
+                 "id": idea_id})
+        return str(product_id), str(campaign_id)

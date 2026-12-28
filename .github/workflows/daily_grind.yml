@@ -21,6 +21,31 @@ jobs:
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
       APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
       LOVELYN_SSL_VERIFY: ${{ secrets.LOVELYN_SSL_VERIFY || 'true' }}
+      DEVTO_API_KEY: ${{ secrets.DEVTO_API_KEY }}
+      BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+      BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+      MEDIUM_API_KEY: ${{ secrets.MEDIUM_API_KEY }}
+      OWNED_PRODUCT_URL: ${{ secrets.OWNED_PRODUCT_URL }}
+      SITE_BASE_URL: ${{ secrets.SITE_BASE_URL }}
+      SITE_NICHE_KEYWORD: ${{ secrets.SITE_NICHE_KEYWORD }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_VISIBILITY: ${{ secrets.YOUTUBE_VISIBILITY }}
+      BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+      BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+      BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+      BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+      BLOGGER_PUBLISH_LIVE: ${{ secrets.BLOGGER_PUBLISH_LIVE }}
+      PINTEREST_CLIENT_ID: ${{ secrets.PINTEREST_CLIENT_ID }}
+      PINTEREST_CLIENT_SECRET: ${{ secrets.PINTEREST_CLIENT_SECRET }}
+      PINTEREST_REFRESH_TOKEN: ${{ secrets.PINTEREST_REFRESH_TOKEN }}
+      PINTEREST_REDIRECT_URI: ${{ secrets.PINTEREST_REDIRECT_URI }}
+      PINTEREST_BOARD_ID: ${{ secrets.PINTEREST_BOARD_ID }}
+      PINTEREST_IMAGE_BASE_URL: ${{ secrets.PINTEREST_IMAGE_BASE_URL }}
+      PAYHIP_WEBHOOK_TOKEN: ${{ secrets.PAYHIP_WEBHOOK_TOKEN }}
+      GUMROAD_PING_TOKEN: ${{ secrets.GUMROAD_PING_TOKEN }}
+      GUMROAD_SELLER_ID: ${{ secrets.GUMROAD_SELLER_ID }}
       # AI copy layer (Groq or any OpenAI-compatible endpoint).
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       COPY_AI_BASE_URL: ${{ secrets.COPY_AI_BASE_URL }}
@@ -42,6 +67,14 @@ jobs:
       - name: Install Playwright chromium (tier 3 extraction)
         run: python -m playwright install chromium
 
+      - name: Ensure FFmpeg is available (Shorts rendering)
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+
       # Safety gate: fail the run if the promotion-authorization gate is
       # missing from the checked-out code. A scheduled run must never execute
       # an older, unrestricted agent that would rebuild the 30-campaign site.
@@ -53,6 +86,16 @@ jobs:
 
       - name: Run Autonomous Agent
         run: python run_agent.py
+
+      - name: Preserve generated video files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lovelyn-videos-${{ github.run_number }}
+          path: |
+            media/shorts/*.mp4
+            media/wan_shorts/*.mp4
+          if-no-files-found: ignore
 
       # P1-11: never commit a Pages deploy that would remove the public site.
       - name: Verify site was built

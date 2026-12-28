@@ -262,7 +262,8 @@ class CampaignRepository:
         with engine.connect() as connection:
             rows = connection.execute(text(
                 "SELECT c.id, c.headline, c.body, c.campaign_type, p.name AS product_name, "
-                "p.url AS product_url, p.merchant, p.affiliate_url FROM campaigns c "
+                "p.url AS product_url, p.merchant, p.affiliate_url, "
+                "p.revenue_model FROM campaigns c "
                 "JOIN products p ON p.id = c.product_id "
                 "WHERE c.status = 'published' AND c.promotion_approved = TRUE "
                 "ORDER BY c.created_at DESC")).mappings().all()

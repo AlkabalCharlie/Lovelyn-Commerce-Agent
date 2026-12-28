@@ -1,6 +1,8 @@
 """Product domain model and input validation rules."""
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
+import re
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -10,6 +12,21 @@ VALID_STATUSES = ("new", "researching", "approved", "rejected", "archived")
 
 class ProductValidationError(ValueError):
     """Raised when product input fails validation."""
+
+
+def is_valid_price_text(value: str) -> bool:
+    """Validate a positive display price with a currency symbol or code."""
+    currency = r"(?:[A-Za-z]{3}|[$£€¥])"
+    match = re.fullmatch(
+        rf"\s*(?:({currency})\s*)?(\d+(?:\.\d{{1,4}})?)(?:\s*({currency}))?\s*",
+        value or "", flags=re.IGNORECASE)
+    if not match or not (match.group(1) or match.group(3)):
+        return False
+    try:
+        amount = Decimal(match.group(2))
+    except InvalidOperation:
+        return False
+    return amount.is_finite() and amount > 0
 
 
 def validate_product_url(url: str) -> str:

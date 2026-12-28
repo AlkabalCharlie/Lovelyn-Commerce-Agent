@@ -25,7 +25,7 @@ BACKOFF_SECONDS = 30
 TIMEOUT = 15
 
 
-def _session_get(session, url, params=None):
+def _session_get(session, url, params=None, sleep_fn=time.sleep):
     """GET with politeness backoff. Returns (ok, json_or_reason)."""
     try:
         resp = session.get(url, params=params, headers={"User-Agent": USER_AGENT},
@@ -33,7 +33,7 @@ def _session_get(session, url, params=None):
     except requests.RequestException as exc:
         return False, f"request_error: {type(exc).__name__}"
     if resp.status_code in (403, 429):
-        time.sleep(BACKOFF_SECONDS)
+        sleep_fn(BACKOFF_SECONDS)
         return False, f"http_{resp.status_code}_backoff"
     if resp.status_code != 200:
         return False, f"http_{resp.status_code}"
@@ -63,44 +63,48 @@ def search_reddit(search_terms, subreddits=None, session=None,
     evidence = []
     calls = 0
     seen = set()
-    for term in search_terms:
-        for sub in ([None] + list(subreddits)):
-            if calls >= max_calls:
-                return evidence
-            q = quote_plus(term)
-            if sub:
-                url = (f"https://www.reddit.com/r/{sub}/search.json?q={q}"
-                       f"&sort=new&limit=25&restrict_sr=1")
-            else:
-                url = f"https://www.reddit.com/search.json?q={q}&sort=new&limit=25"
-            ok, payload = _session_get(session, url)
-            calls += 1
-            if not ok:
-                evidence.append({"_failed": True, "source": "reddit",
-                                 "reason": payload})
-                time.sleep(SECONDS_BETWEEN_CALLS)
+    # Search every broad buyer phrase before spending the call budget on
+    # subreddit-specific repeats. The old term-major loop spent 11 of 15
+    # calls on the first phrase and barely reached the remaining queries.
+    queries = [(term, None) for term in search_terms]
+    queries.extend((term, sub) for sub in subreddits for term in search_terms)
+    for term, sub in queries:
+        if calls >= max_calls:
+            break
+        q = quote_plus(term)
+        if sub:
+            url = (f"https://www.reddit.com/r/{sub}/search.json?q={q}"
+                   f"&sort=new&limit=25&restrict_sr=1")
+        else:
+            url = f"https://www.reddit.com/search.json?q={q}&sort=new&limit=25"
+        ok, payload = _session_get(session, url, sleep_fn=sleep_fn)
+        calls += 1
+        if not ok:
+            evidence.append({"_failed": True, "source": "reddit",
+                             "reason": payload})
+            sleep_fn(SECONDS_BETWEEN_CALLS)
+            continue
+        for child in (payload.get("data") or {}).get("children") or []:
+            d = child.get("data") or {}
+            permalink = d.get("permalink")
+            title = d.get("title")
+            if not (permalink and title):
                 continue
-            for child in (payload.get("data") or {}).get("children") or []:
-                d = child.get("data") or {}
-                permalink = d.get("permalink")
-                title = d.get("title")
-                if not (permalink and title):
-                    continue
-                full_url = "https://www.reddit.com" + permalink
-                if full_url in seen:
-                    continue
-                seen.add(full_url)
-                evidence.append({
-                    "source": "reddit",
-                    "source_url": full_url,
-                    "author": d.get("author") or "",
-                    "title": title,
-                    "body": (d.get("selftext") or "")[:2000],
-                    "context": f"r/{d.get('subreddit')}",
-                    "published_at": _iso(d.get("created_utc")),
-                    "retrieved_at": datetime.now(timezone.utc).isoformat(),
-                })
-            time.sleep(SECONDS_BETWEEN_CALLS)
+            full_url = "https://www.reddit.com" + permalink
+            if full_url in seen:
+                continue
+            seen.add(full_url)
+            evidence.append({
+                "source": "reddit",
+                "source_url": full_url,
+                "author": d.get("author") or "",
+                "title": title,
+                "body": (d.get("selftext") or "")[:2000],
+                "context": f"r/{d.get('subreddit')}",
+                "published_at": _iso(d.get("created_utc")),
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            })
+        sleep_fn(SECONDS_BETWEEN_CALLS)
     return evidence
 
 
@@ -118,12 +122,13 @@ def search_hacker_news(search_terms, session=None,
             return evidence
         ok, payload = _session_get(
             session, "https://hn.algolia.com/api/v1/search",
-            params={"query": term, "tags": "story", "hitsPerPage": 20})
+            params={"query": term, "tags": "story", "hitsPerPage": 20},
+            sleep_fn=sleep_fn)
         calls += 1
         if not ok:
             evidence.append({"_failed": True, "source": "hacker_news",
                              "reason": payload})
-            time.sleep(SECONDS_BETWEEN_CALLS)
+            sleep_fn(SECONDS_BETWEEN_CALLS)
             continue
         for hit in payload.get("hits") or []:
             object_id = hit.get("objectID")
@@ -145,7 +150,7 @@ def search_hacker_news(search_terms, session=None,
                 "published_at": _iso(hit.get("created_at_i")),
                 "retrieved_at": datetime.now(timezone.utc).isoformat(),
             })
-        time.sleep(SECONDS_BETWEEN_CALLS)
+        sleep_fn(SECONDS_BETWEEN_CALLS)
     return evidence
 
 

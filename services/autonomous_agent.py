@@ -244,6 +244,30 @@ def run_daily_grind():
         )
         from services.publishing_queue import ensure_queue_table, queue_count
         ensure_queue_table()
+        # Owner-created product ideas use owner-entered verified facts, not
+        # the static fact packs reserved for the legacy campaigns below.
+        try:
+            from database.buyer_repositories import ProductIdeaRepository
+            from services.digital_product_assets import (
+                build_short_package, can_publish_product_assets)
+            from services.publishing_queue import queue_package
+            for idea in ProductIdeaRepository().list_ideas("product_created"):
+                campaign_id = str(idea.get("campaign_id") or "")
+                authorized = bool(
+                    campaign_id and _authorized(camp_repo, campaign_id))
+                if not can_publish_product_assets(idea, authorized):
+                    continue
+                campaign_url = f"{SITE_BASE_URL}campaign-{campaign_id}.html"
+                pkg = build_short_package(idea, campaign_url)
+                if pkg and queue_package(
+                        "youtube", campaign_id,
+                        f"idea-{str(idea['id'])[:8]}-launch-short", "script", pkg):
+                    packages_queued += 1
+        except Exception as idea_exc:
+            log_repo.log_action(
+                "QUEUE", f"Owner-created product asset step skipped: "
+                f"{type(idea_exc).__name__}.")
+
         tv = "b8d56c20-c801-4c97-ac8f-936bb5c36cba"
         debt = "66d125ce-0523-492b-9679-3bd06d75e1be"
         tv_url = f"{SITE_BASE_URL}campaign-{tv}.html"
@@ -464,7 +488,15 @@ def run_daily_grind():
                     continue
                 out = os.path.join("media", "shorts", f"short-{item['id'][:8]}.mp4")
                 set_status(item["id"], "generating")
-                path = render_short(pkg, out)
+                try:
+                    path = render_short(pkg, out)
+                except Exception as render_exc:
+                    reason = f"{type(render_exc).__name__}: {render_exc}"
+                    set_status(item["id"], "failed", error=reason)
+                    log_repo.log_action(
+                        "SHORTS", f"Render failed for '{item['title'][:60]}': "
+                        f"{reason[:180]}")
+                    continue
                 if path:
                     mark_rendered(item["id"], path)
                     rendered += 1

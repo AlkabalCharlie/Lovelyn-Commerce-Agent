@@ -60,6 +60,8 @@ integrations = st.Page("pages/integrations.py", title="Integrations", icon="🔌
 agent_logs = st.Page("pages/agent_logs.py", title="Agent Logs", icon="🤖")
 leads_queue = st.Page("pages/leads_queue.py", title="Leads & Queue", icon="🎯")
 buyer_intel = st.Page("pages/buyer_intelligence.py", title="Buyer Intelligence", icon="🧠")
+product_ideas = st.Page("pages/product_ideas.py", title="Digital Product Ideas", icon="💡")
 
-nav = st.navigation([overview, products, campaigns, traffic, finance, integrations, agent_logs, leads_queue, buyer_intel])
+nav = st.navigation([overview, products, campaigns, traffic, finance, integrations,
+                     agent_logs, leads_queue, buyer_intel, product_ideas])
 nav.run()

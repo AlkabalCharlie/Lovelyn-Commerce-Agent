@@ -3,7 +3,7 @@
 Zero-budget pipeline (milestone B/C):
 - Pillow draws animated text frames (hook cards, fact bullets, captions)
   synced to narration timing from the storyboard.
-- pyttsx3 (Windows SAPI / local, free) renders narration to WAV per scene.
+- Edge TTS renders narration to WAV; Windows SAPI is a local fallback.
 - FFmpeg assembles frames + audio into H.264/AAC vertical 1080x1920 MP4.
 
 Constraints honored:
@@ -96,23 +96,35 @@ def _draw_frame(title, caption, highlight_index=0, progress=0.0) -> Image.Image:
 
 
 def _narration_wav(text: str, out_path: str) -> float:
-    """Neural TTS (edge-tts, free Microsoft neural voices). Falls back to
-    Windows SAPI ONLY if edge-tts is unreachable - and logs loudly so the
-    robotic voice is never a silent downgrade."""
+    """Create a WAV from Edge TTS MP3 output; use SAPI only on Windows."""
     import asyncio
+
+    mp3_path = out_path + ".edge.mp3"
 
     async def _synth():
         import edge_tts
         voice = os.getenv("SHORTS_TTS_VOICE", "en-US-AndrewMultilingualNeural")
         c = edge_tts.Communicate(text, voice, rate="+4%")
-        await c.save(out_path)
+        await c.save(mp3_path)
 
     try:
         asyncio.run(_synth())
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", mp3_path,
+             "-vn", "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le",
+             out_path],
+            check=True, timeout=120)
         return _wav_duration(out_path)
     except Exception as exc:
+        if os.name != "nt":
+            raise RuntimeError(
+                "Edge TTS or MP3 conversion failed; the local SAPI fallback "
+                "is only available on Windows.") from exc
         print(f"WARNING: edge-tts failed ({type(exc).__name__}) - falling "
               f"back to SAPI. This is a DOWNGRADE, not a silent fallback.")
+    finally:
+        if os.path.exists(mp3_path):
+            os.remove(mp3_path)
     import pyttsx3
     engine = pyttsx3.init()
     engine.setProperty("rate", 168)

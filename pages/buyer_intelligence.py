@@ -19,6 +19,8 @@ from services.buyer_intent import score_band
 st.title("Buyer Intelligence")
 st.caption("AIDA buyer-need research, intent scoring and product matching. "
            "Research ≠ demand validation ≠ revenue.")
+st.page_link("pages/product_ideas.py",
+             label="Review digital-product hypotheses from unmet needs")
 
 needs_repo = BuyerNeedsRepository()
 matches_repo = BuyerProductMatchRepository()

@@ -3,6 +3,7 @@ no upload; no live queue writes."""
 import math
 
 from PIL import Image
+import pytest
 
 from services.shorts_visuals import Scene, draw_scene, scene_for_narration
 from services.shorts_renderer import W, H, FPS, _compose_frame
@@ -84,14 +85,16 @@ def test_tts_fallback_not_silent(monkeypatch, tmp_path):
         return 1.0
 
     monkeypatch.setattr(sr, "_wav_duration", lambda p: 1.0)
-    # force edge-tts path to fail
-    import asyncio
+    # Fail during synthesis, allowing asyncio.run to close the coroutine.
+    import sys
+    fake_edge_tts = type(sys)("edge_tts")
 
-    def fail_run():
+    def fail_synthesis(*args, **kwargs):
         raise RuntimeError("network down")
 
-    monkeypatch.setattr(sr.asyncio if hasattr(sr, "asyncio") else asyncio,
-                        "run", fail_run)
+    fake_edge_tts.Communicate = fail_synthesis
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_tts)
+    monkeypatch.setattr(sr.os, "name", "nt")
     # pyttsx3 fallback should still produce duration
     class FakeEngine:
         def setProperty(self, *a):
@@ -103,9 +106,58 @@ def test_tts_fallback_not_silent(monkeypatch, tmp_path):
         def runAndWait(self):
             pass
 
-    import sys
     fake = type(sys)("pyttsx3")
     fake.init = lambda: FakeEngine()
     monkeypatch.setitem(sys.modules, "pyttsx3", fake)
     dur = sr._narration_wav("hello world", str(tmp_path / "o.wav"))
     assert dur == 1.0
+
+
+def test_tts_failure_on_non_windows_is_explicit(monkeypatch, tmp_path):
+    import sys
+    import services.shorts_renderer as sr
+
+    fake_edge_tts = type(sys)("edge_tts")
+
+    def fail_synthesis(*args, **kwargs):
+        raise RuntimeError("network down")
+
+    fake_edge_tts.Communicate = fail_synthesis
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_tts)
+    monkeypatch.setattr(sr.os, "name", "posix")
+
+    with pytest.raises(RuntimeError, match="SAPI fallback is only available on Windows"):
+        sr._narration_wav("hello world", str(tmp_path / "narration.wav"))
+
+
+def test_edge_tts_mp3_is_converted_to_wav(monkeypatch, tmp_path):
+    import asyncio
+    import sys
+    from pathlib import Path
+    import services.shorts_renderer as sr
+
+    saved = []
+
+    class FakeCommunicate:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def save(self, path):
+            Path(path).write_bytes(b"mp3")
+            saved.append(path)
+
+    fake_edge_tts = type(sys)("edge_tts")
+    fake_edge_tts.Communicate = FakeCommunicate
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_tts)
+
+    def fake_ffmpeg(args, **kwargs):
+        assert args[args.index("-i") + 1] == saved[0]
+        Path(args[-1]).write_bytes(b"wav")
+
+    monkeypatch.setattr(sr.subprocess, "run", fake_ffmpeg)
+    monkeypatch.setattr(sr, "_wav_duration", lambda path: 1.25)
+
+    output = tmp_path / "narration.wav"
+    assert sr._narration_wav("hello world", str(output)) == 1.25
+    assert output.read_bytes() == b"wav"
+    assert not Path(saved[0]).exists()

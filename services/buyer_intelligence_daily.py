@@ -38,7 +38,8 @@ SEARCH_TERMS = [
     "looking for a tool that", "is there an app to", "worth buying",
     "where can i buy", "recommend a", "cheaper alternative to",
     "struggling to keep track of", "how do i organize my",
-    "anyone know a good", "wish there was a tool",
+    "spreadsheet to track", "template for", "checklist for",
+    "wish there was a tool",
 ]
 
 
@@ -70,6 +71,7 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
 
     status = {"run_date": str(run_date), "evidence": 0, "needs": 0,
               "matched": 0, "unmet": 0, "email_sent": False,
+              "ideas_proposed": 0, "ideas_error": None,
               "email_reason": None, "skipped_reason": None}
 
     try:
@@ -225,6 +227,23 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
         except Exception:
             continue
 
+    # ---- 7b. Unmet needs -> owner-reviewed product hypotheses --------------
+    try:
+        from database.buyer_repositories import ProductIdeaRepository
+        from services.product_idea_generator import build_product_idea
+
+        idea_repo = ProductIdeaRepository()
+        for need in unmet[:5]:
+            idea = build_product_idea(need)
+            if idea and idea_repo.ensure_proposal(idea):
+                status["ideas_proposed"] += 1
+    except Exception as exc:
+        status["ideas_error"] = f"{type(exc).__name__}: {exc}"
+        log_repo.log_action(
+            "PRODUCT_IDEAS",
+            f"Product-idea proposals not saved: {type(exc).__name__}. "
+            "Check database/migrations/product_ideas.sql.")
+
     run_repo.finish(run_date, sources_ok=sources_ok,
                     sources_failed=sources_failed,
                     evidence_collected=new_evidence,
@@ -262,6 +281,7 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
         f"{run_date}: evidence +{new_evidence} (sources ok={len(sources_ok)}, "
         f"failed={len(sources_failed)}), needs upserted={needs_upserted}, "
         f"product matches={products_matched}, unmet={len(unmet)}, "
+        f"new product ideas={status['ideas_proposed']}, "
         f"email_sent={status['email_sent']}.")
     return status
 

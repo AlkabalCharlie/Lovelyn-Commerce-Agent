@@ -7,3 +7,7 @@ pytest
 requests
 playwright
 beautifulsoup4
+google-api-python-client
+google-auth-oauthlib
+gradio_client
+edge-tts

@@ -48,6 +48,23 @@ they live in repository Secrets (same names).
 - All money math uses integer cents.
 - Targets are weekly: $50 affiliate + $50 owned = $100 combined.
 
+## Research-led digital product workflow
+
+Buyer-intelligence runs can turn repeated, independently observed unmet needs
+into low-cost digital-product hypotheses in the **Digital Product Ideas**
+dashboard. These are research leads, not guaranteed winners. After reviewing
+the evidence, the owner may approve an idea, create the product on a free or
+existing checkout, and enter the real price and verified deliverables. Lovelyn
+then creates a draft campaign; promotion remains blocked until the owner
+reviews, approves, authorizes, and publishes its campaign page. Live,
+authorized products can receive fact-bounded Shorts scripts/videos and use the
+configured campaign text-distribution channels.
+
+To enable this workflow, follow the ordered setup and verification steps in
+[the Supabase setup instructions](./HUMAN_TASKS.md#supabase-setup-product-ideas-and-shorts).
+The idea brief, checkout, and product creation are free; any external platform
+fees still follow that platform's terms.
+
 ## Known limitations
 
 - Some merchants (Etsy, Payhip, etc.) refuse automated fetching; Lovelyn
