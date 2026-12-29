@@ -322,6 +322,34 @@ def test_shorts_statuses_valid():
         assert s in QUEUE_STATUSES
 
 
+def test_ensure_shorts_columns_expands_legacy_status_constraint(monkeypatch):
+    from services import publishing_queue
+
+    statements = []
+
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, statement):
+            statements.append(str(statement))
+
+    class FakeEngine:
+        def begin(self):
+            return FakeConnection()
+
+    monkeypatch.setattr(publishing_queue, "engine", FakeEngine())
+    publishing_queue.ensure_shorts_columns()
+
+    sql = "\n".join(statements)
+    assert "DROP CONSTRAINT IF EXISTS publishing_queue_status_check" in sql
+    assert "'generating'" in sql and "'rendered'" in sql and "'failed'" in sql
+    assert "publishing_queue_yt_video_id_uidx" in sql
+
+
 def test_set_status_rejects_invalid():
     with pytest.raises(ValueError):
         set_status("00000000-0000-0000-0000-000000000000", "bogus")

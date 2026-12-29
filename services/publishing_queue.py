@@ -87,9 +87,8 @@ def mark_published(queue_id: str, publication_url: str) -> bool:
 # ---- Shorts pipeline extensions (additive; legacy rows unaffected) --------
 
 def ensure_shorts_columns() -> None:
-    """Additive columns for the shorts pipeline. Safe to call every run.
-    Mirrors database/migrations/add_shorts_pipeline.sql so the schema exists
-    even when the owner has not run the migration file manually."""
+    """Ensure Shorts queue fields and lifecycle constraints exist.
+    Safe to call every run; mirrors add_shorts_pipeline.sql."""
     with engine.begin() as connection:
         connection.execute(text(
             "ALTER TABLE publishing_queue ADD COLUMN IF NOT EXISTS video_path TEXT"))
@@ -99,6 +98,18 @@ def ensure_shorts_columns() -> None:
             "ALTER TABLE publishing_queue ADD COLUMN IF NOT EXISTS error_detail TEXT"))
         connection.execute(text(
             "ALTER TABLE publishing_queue ADD COLUMN IF NOT EXISTS generated_at TIMESTAMPTZ"))
+        connection.execute(text(
+            "ALTER TABLE publishing_queue DROP CONSTRAINT IF EXISTS "
+            "publishing_queue_status_check"))
+        connection.execute(text(
+            "ALTER TABLE publishing_queue ADD CONSTRAINT "
+            "publishing_queue_status_check CHECK (status IN "
+            "('queued', 'generating', 'rendered', 'awaiting_upload', "
+            "'uploading', 'published', 'failed', 'skipped'))"))
+        connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS publishing_queue_yt_video_id_uidx "
+            "ON publishing_queue (youtube_video_id) "
+            "WHERE youtube_video_id IS NOT NULL"))
 
 
 def set_status(queue_id: str, status: str, error: str = None) -> bool:
