@@ -490,6 +490,9 @@ def run_daily_grind():
                 if not _authorized(camp_repo, str(item.get("campaign_id") or "")):
                     set_status(item["id"], "skipped",
                                error="campaign no longer promotion-authorized")
+                    log_repo.log_action(
+                        "SHORTS", f"Skipped '{item['title'][:60]}': campaign "
+                        "is not promotion-authorized.")
                     continue
                 out = _short_video_output_path(item["id"])
                 set_status(item["id"], "generating")
@@ -516,6 +519,9 @@ def run_daily_grind():
                 if not _authorized(camp_repo, str(item.get("campaign_id") or "")):
                     set_status(item["id"], "skipped",
                                error="campaign no longer promotion-authorized")
+                    log_repo.log_action(
+                        "SHORTS", f"Skipped upload for '{item['title'][:60]}': "
+                        "campaign is not promotion-authorized.")
                     continue
                 pkg = item.get("package") or {}
                 set_status(item["id"], "uploading")

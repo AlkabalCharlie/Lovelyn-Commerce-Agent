@@ -113,7 +113,7 @@ def test_tts_fallback_not_silent(monkeypatch, tmp_path):
     assert dur == 1.0
 
 
-def test_tts_failure_on_non_windows_is_explicit(monkeypatch, tmp_path):
+def test_tts_failure_on_non_windows_uses_espeak_fallback(monkeypatch, tmp_path):
     import sys
     import services.shorts_renderer as sr
 
@@ -125,8 +125,30 @@ def test_tts_failure_on_non_windows_is_explicit(monkeypatch, tmp_path):
     fake_edge_tts.Communicate = fail_synthesis
     monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_tts)
     monkeypatch.setattr(sr.os, "name", "posix")
+    monkeypatch.setattr(sr.shutil, "which", lambda name: (
+        "/usr/bin/espeak-ng" if name == "espeak-ng" else None))
+    calls = []
+    monkeypatch.setattr(sr.subprocess, "run",
+                        lambda args, **kwargs: calls.append((args, kwargs)))
+    monkeypatch.setattr(sr, "_wav_duration", lambda path: 1.25)
 
-    with pytest.raises(RuntimeError, match="SAPI fallback is only available on Windows"):
+    output = str(tmp_path / "narration.wav")
+    assert sr._narration_wav("hello world", output) == 1.25
+    assert calls[0][0] == [
+        "/usr/bin/espeak-ng", "-w", output, "-s", "165", "hello world"]
+
+
+def test_tts_failure_without_linux_fallback_is_explicit(monkeypatch, tmp_path):
+    import sys
+    import services.shorts_renderer as sr
+    fake_edge_tts = type(sys)("edge_tts")
+    fake_edge_tts.Communicate = lambda *args, **kwargs: (_ for _ in ()).throw(
+        RuntimeError("network down"))
+    monkeypatch.setitem(sys.modules, "edge_tts", fake_edge_tts)
+    monkeypatch.setattr(sr.os, "name", "posix")
+    monkeypatch.setattr(sr.shutil, "which", lambda _: None)
+
+    with pytest.raises(RuntimeError, match="neither espeak-ng nor espeak"):
         sr._narration_wav("hello world", str(tmp_path / "narration.wav"))
 
 

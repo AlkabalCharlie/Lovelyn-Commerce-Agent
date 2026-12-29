@@ -69,11 +69,12 @@ jobs:
 
       - name: Ensure FFmpeg is available (Shorts rendering)
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v espeak-ng >/dev/null 2>&1; then
             sudo apt-get update
-            sudo apt-get install -y ffmpeg
+            sudo apt-get install -y ffmpeg espeak-ng
           fi
           ffmpeg -version
+          espeak-ng --version
 
       # Safety gate: fail the run if the promotion-authorization gate is
       # missing from the checked-out code. A scheduled run must never execute

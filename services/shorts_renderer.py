@@ -96,7 +96,7 @@ def _draw_frame(title, caption, highlight_index=0, progress=0.0) -> Image.Image:
 
 
 def _narration_wav(text: str, out_path: str) -> float:
-    """Create a WAV from Edge TTS MP3 output; use SAPI only on Windows."""
+    """Create a WAV using Edge TTS, with a local platform fallback."""
     import asyncio
 
     mp3_path = out_path + ".edge.mp3"
@@ -107,6 +107,7 @@ def _narration_wav(text: str, out_path: str) -> float:
         c = edge_tts.Communicate(text, voice, rate="+4%")
         await c.save(mp3_path)
 
+    edge_error = None
     try:
         asyncio.run(_synth())
         subprocess.run(
@@ -116,21 +117,35 @@ def _narration_wav(text: str, out_path: str) -> float:
             check=True, timeout=120)
         return _wav_duration(out_path)
     except Exception as exc:
-        if os.name != "nt":
-            raise RuntimeError(
-                "Edge TTS or MP3 conversion failed; the local SAPI fallback "
-                "is only available on Windows.") from exc
-        print(f"WARNING: edge-tts failed ({type(exc).__name__}) - falling "
-              f"back to SAPI. This is a DOWNGRADE, not a silent fallback.")
+        edge_error = exc
+        print(f"WARNING: edge-tts failed ({type(exc).__name__}); using "
+              "the local speech fallback. This is a DOWNGRADE in voice quality.")
     finally:
         if os.path.exists(mp3_path):
             os.remove(mp3_path)
-    import pyttsx3
-    engine = pyttsx3.init()
-    engine.setProperty("rate", 168)
-    engine.save_to_file(text, out_path)
-    engine.runAndWait()
-    return _wav_duration(out_path)
+
+    if os.name == "nt":
+        import pyttsx3
+        engine = pyttsx3.init()
+        engine.setProperty("rate", 168)
+        engine.save_to_file(text, out_path)
+        engine.runAndWait()
+        return _wav_duration(out_path)
+
+    espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not espeak:
+        raise RuntimeError(
+            "Edge TTS failed and neither espeak-ng nor espeak is installed."
+        ) from edge_error
+    try:
+        subprocess.run(
+            [espeak, "-w", out_path, "-s", "165", text],
+            check=True, timeout=120)
+        return _wav_duration(out_path)
+    except Exception as fallback_exc:
+        raise RuntimeError(
+            f"Edge TTS and local eSpeak fallback failed: "
+            f"{type(fallback_exc).__name__}: {fallback_exc}") from fallback_exc
 
 
 def _wav_duration(path: str) -> float:
