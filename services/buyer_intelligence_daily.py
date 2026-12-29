@@ -396,9 +396,10 @@ def build_daily_report(run_date: date = None) -> str:
     lines.append("-" * 60)
     lines.append("(search queries only; listing details and affiliate links "
                  "must be verified by the owner)")
+    physical_needs = needs_repo.physical_needs(limit=20)
     physical_leads = [
         (n, build_amazon_searches(n))
-        for n in needs
+        for n in physical_needs
     ]
     physical_leads = [(n, searches) for n, searches in physical_leads
                       if searches]

@@ -290,6 +290,19 @@ def test_physical_category_uses_need_evidence_and_avoids_word_substrings():
     }) == []
 
 
+def test_amazon_search_uses_persisted_physical_category():
+    from services.affiliate_product_research import build_amazon_searches
+
+    searches = build_amazon_searches({
+        "title": "Household problem from older evidence",
+        "problem_description": "The summarized post no longer names the product.",
+        "suggested_categories": ["pets"],
+    })
+
+    assert searches[0]["category"] == "pets"
+    assert "pet supplies" in searches[0]["query"]
+
+
 def test_software_need_does_not_get_forced_into_physical_amazon_lead():
     from services.affiliate_product_research import build_amazon_searches
 

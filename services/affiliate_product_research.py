@@ -4,6 +4,7 @@ This module creates search queries from buyer needs, not product listings.
 It never retrieves or invents ASINs, prices, ratings, availability, or links
 tagged for affiliate commission.
 """
+import json
 import re
 from urllib.parse import urlencode
 
@@ -169,10 +170,20 @@ def _need_text(need: dict) -> str:
 def infer_physical_categories(need: dict) -> list[str]:
     """Return only product categories supported by words in the need."""
     text = _need_text(need)
+    stored_categories = need.get("suggested_categories") or []
+    if isinstance(stored_categories, str):
+        try:
+            stored_categories = json.loads(stored_categories)
+        except ValueError:
+            stored_categories = []
+    if not isinstance(stored_categories, list):
+        stored_categories = []
+    stored_categories = set(str(key) for key in stored_categories)
     return [
         category["key"]
         for category in CATEGORY_RULES
-        if any(re.search(rf"\b{re.escape(signal)}\b", text)
+        if category["key"] in stored_categories
+        or any(re.search(rf"\b{re.escape(signal)}\b", text)
                for signal in category["signals"])
     ][:3]
 

@@ -120,6 +120,24 @@ class BuyerNeedsRepository:
                 {"min_score": min_score, "limit": limit}).mappings().all()
         return [dict(r) for r in rows]
 
+    def physical_needs(self, limit: int = 30) -> list:
+        """Return categorized physical-product leads, independent of the
+        general intent ranking so older software needs cannot crowd them out."""
+        with engine.connect() as connection:
+            rows = connection.execute(text(
+                "SELECT id, cluster_key, title, problem_description, "
+                "target_audience, aida_stage, intent_score, score_reasoning, "
+                "confidence, evidence_count, source_urls, desired_features, "
+                "price_sensitivity, common_objections, suggested_categories, "
+                "latest_evidence_at, last_updated "
+                "FROM buyer_needs "
+                "WHERE jsonb_typeof(suggested_categories) = 'array' "
+                "AND jsonb_array_length(suggested_categories) > 0 "
+                "ORDER BY intent_score DESC, evidence_count DESC, "
+                "last_updated DESC LIMIT :limit"),
+                {"limit": limit}).mappings().all()
+        return [dict(r) for r in rows]
+
     def get(self, need_id: str) -> dict:
         with engine.connect() as connection:
             row = connection.execute(text(

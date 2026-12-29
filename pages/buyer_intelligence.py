@@ -32,6 +32,7 @@ matches_repo = BuyerProductMatchRepository()
 runs_repo = BuyerIntelRunRepository()
 
 needs = needs_repo.top_needs(limit=30)
+physical_needs = needs_repo.physical_needs(limit=30)
 if not needs:
     st.info("No buyer needs recorded yet. The daily grind populates this "
             "from public research sources.")
@@ -136,7 +137,7 @@ with tab_amazon:
         "[Pinterest Merchant Guidelines]"
         "(https://policy.pinterest.com/en/merchant-guidelines) exclude "
         "affiliate marketers from merchant features.")
-    leads = [(n, build_amazon_searches(n)) for n in needs]
+    leads = [(n, build_amazon_searches(n)) for n in physical_needs]
     leads = [(n, searches) for n, searches in leads if searches]
     if not leads:
         st.info("No physical-product category has been identified from the "
