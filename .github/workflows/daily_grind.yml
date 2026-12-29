@@ -32,6 +32,7 @@ jobs:
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       YOUTUBE_VISIBILITY: ${{ secrets.YOUTUBE_VISIBILITY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
       BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
       BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
@@ -69,12 +70,35 @@ jobs:
 
       - name: Ensure FFmpeg is available (Shorts rendering)
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v espeak-ng >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg espeak-ng
-          fi
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng libxi6 libxrender1 libxfixes3 libxxf86vm1 libxkbcommon0 libsm6 libgl1
           ffmpeg -version
           espeak-ng --version
+
+      - name: Install Blender and Rhubarb for hybrid Shorts
+        if: ${{ env.HF_TOKEN != '' }}
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          blender_archive="$RUNNER_TEMP/blender.tar.xz"
+          blender_dir="$RUNNER_TEMP/blender-4.2.3-linux-x64"
+          curl --fail --location --retry 3 \
+            https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz \
+            --output "$blender_archive"
+          tar -xf "$blender_archive" -C "$RUNNER_TEMP"
+          rhubarb_archive="$RUNNER_TEMP/rhubarb.zip"
+          rhubarb_dir="$RUNNER_TEMP/rhubarb"
+          mkdir -p "$rhubarb_dir"
+          curl --fail --location --retry 3 \
+            https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip \
+            --output "$rhubarb_archive"
+          unzip -q "$rhubarb_archive" -d "$rhubarb_dir"
+          rhubarb_bin="$(find "$rhubarb_dir" -type f -name rhubarb -print -quit)"
+          test -x "$blender_dir/blender"
+          test -n "$rhubarb_bin"
+          chmod +x "$rhubarb_bin"
+          echo "BLENDER_BIN=$blender_dir/blender" >> "$GITHUB_ENV"
+          echo "RHUBARB_BIN=$rhubarb_bin" >> "$GITHUB_ENV"
 
       # Safety gate: fail the run if the promotion-authorization gate is
       # missing from the checked-out code. A scheduled run must never execute

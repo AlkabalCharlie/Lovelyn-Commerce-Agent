@@ -17,7 +17,7 @@ import math
 import os
 import sys
 
-W, H, FPS, DUR = 1080, 1920, 30, 12.0
+W, H, FPS, DEFAULT_DUR = 1080, 1920, 30, 12.0
 BASE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(BASE, "media", "blender_assets")
 os.makedirs(ASSETS, exist_ok=True)
@@ -27,6 +27,9 @@ NARRATION = argv[0] if argv else os.path.join(ASSETS, "narration.wav")
 RHUBARB = argv[1] if len(argv) > 1 else os.path.join(ASSETS, "rhubarb.csv")
 OUT = argv[2] if len(argv) > 2 else os.path.join(BASE, "media", "shorts",
                                                  "prototype-2.5d.mp4")
+DUR = float(argv[3]) if len(argv) > 3 else DEFAULT_DUR
+if not 0 < DUR <= 75:
+    raise ValueError(f"Invalid render duration: {DUR}")
 
 # ---------- clean scene ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)

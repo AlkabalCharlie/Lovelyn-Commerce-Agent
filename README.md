@@ -60,6 +60,11 @@ reviews, approves, authorizes, and publishes its campaign page. Live,
 authorized products can receive fact-bounded Shorts scripts/videos and use the
 configured campaign text-distribution channels.
 
+Scheduled Shorts use Blender/Rhubarb to lip-sync presenter beats to narration
+and WAN for cinematic B-roll. GitHub Actions requires an `HF_TOKEN` secret and
+fails closed when a provider is unavailable; it does not upload an illustration
+fallback.
+
 To enable this workflow, follow the ordered setup and verification steps in
 [the Supabase setup instructions](./HUMAN_TASKS.md#supabase-setup-product-ideas-and-shorts).
 The idea brief, checkout, and product creation are free; any external platform

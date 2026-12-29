@@ -295,6 +295,14 @@ def test_upload_failure_never_marks_published():
     assert 'if ok and "/shorts/" in vid_or_reason' in src
 
 
+def test_scheduled_renderer_uses_hybrid_pipeline_not_pillow():
+    import inspect
+    from services import autonomous_agent
+    src = inspect.getsource(autonomous_agent.run_daily_grind)
+    assert "produce_hybrid_short" in src
+    assert "render_short(pkg, out)" not in src
+
+
 # --- 10. Campaign authorization -------------------------------------------------
 
 def test_unauthorized_campaign_skipped_not_uploaded():

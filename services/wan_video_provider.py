@@ -19,9 +19,9 @@ Safety/contract:
 - Credentials via HF_TOKEN only; never logged, never committed.
 - Free ZeroGPU quota respected: single in-flight job, one bounded retry,
   hard stop when quota errors surface. Never claims unlimited generation.
-- No auto-publishing: output is a local MP4; publishing stays with the
-  existing approval-controlled shorts pipeline.
-- Blender renderer remains the selectable fallback (VIDEO_GENERATION_PROVIDER).
+- No auto-publishing: output is a local MP4; the scheduled, approval-controlled
+  queue combines WAN B-roll with Blender/Rhubarb presenter segments.
+- Provider failures are surfaced; no low-quality renderer fallback is used.
 """
 import os
 import time

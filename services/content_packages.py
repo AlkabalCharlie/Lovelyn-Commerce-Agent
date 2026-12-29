@@ -1,13 +1,13 @@
-"""Production-ready content packages for non-automated channels.
+"""Production-ready content packages for downstream publishing channels.
 
 Everything here is DETERMINISTIC and FACT-BOUNDED: scripts and drafts are
 built only from verified product facts already stored in the campaign/product
 records. No invented testimonials, results, or first-hand experiences.
 
 Packages produced:
-- YouTube/Shorts: full script package (hook, scenes, narration, captions,
-  title/description/tags, CTA, disclosure). NOT a rendered video — no ffmpeg
-  in the environment; recorded honestly as script-only.
+- YouTube/Shorts: script package (hook, scenes, narration, captions,
+  title/description/tags, CTA, disclosure). The authorized workflow renders
+  video separately; a queued script is not itself a rendered asset.
 - Blogger: complete markdown article draft.
 - Pinterest: pin package (title, description, search terms, destination).
 - Community: reply drafts via the existing draft_reply pipeline.
@@ -52,8 +52,7 @@ CTA = {
 def youtube_script_package(campaign_id: str, campaign_url: str,
                            topic: str, slug: str, evergreen: bool = False,
                            opportunity: dict | None = None) -> dict | None:
-    """Full production-ready script package. NOT a rendered video (no ffmpeg
-    available). 45-60s Shorts format."""
+    """Build a fact-bounded Shorts script package for the render queue."""
     facts = PRODUCT_FACTS.get(campaign_id)
     if not facts:
         return None
@@ -69,9 +68,8 @@ def youtube_script_package(campaign_id: str, campaign_url: str,
                          "intent_score": opportunity.get("intent_score"),
                          "intent_categories": opportunity.get("intent_categories")}
                         if opportunity else None),
-        "note": ("SCRIPT PACKAGE ONLY — video rendering requires ffmpeg, "
-                 "which is not available in this environment. Owner renders "
-                 "with any TTS/slideshow tool, then uploads manually."),
+        "note": ("Script package only; an authorized workflow renders the "
+                 "video separately before upload."),
         "title": topic[:95],
         "hook": ("STOP guessing which plan you need — here's the actual "
                  "difference in 45 seconds." if "trading" in slug or

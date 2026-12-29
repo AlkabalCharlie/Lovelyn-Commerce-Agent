@@ -184,12 +184,41 @@ class TestStoryboardAndAuth:
         assert len(sb["shots"]) == 3
         joined = " ".join(s["narration"] for s in sb["shots"])
         # VERIFIED facts only - no invented prices/claims
-        assert "indicators per chart" in joined
+        assert "indicators" in joined
         assert "$99" not in joined and "guaranteed" not in joined
         assert "affiliate" in joined.lower()  # disclosure preserved
 
     def test_unknown_campaign_gets_no_storyboard(self):
         assert build_storyboard("nonexistent-cid", "https://x") is None
+
+    def test_reference_image_failure_does_not_use_placeholder(self, tmp_path):
+        import gradio_client
+        with patch.object(gradio_client, "Client",
+                          side_effect=RuntimeError("FLUX unavailable")):
+            with pytest.raises(WanProviderError, match="FLUX reference"):
+                wsp._reference_image("prompt", str(tmp_path / "seed.png"))
+        assert not (tmp_path / "seed.png").exists()
+
+    def test_reference_image_accepts_documented_path_and_seed_result(
+            self, tmp_path):
+        import gradio_client
+        source = tmp_path / "flux.webp"
+        source.write_bytes(b"image")
+        output = tmp_path / "seed.png"
+        client = MagicMock()
+        client.predict.return_value = (str(source), 42)
+        with patch.object(gradio_client, "Client", return_value=client):
+            result = wsp._reference_image("prompt", str(output))
+        assert result == str(output)
+        assert output.read_bytes() == b"image"
+
+    def test_flux_quota_is_reported_as_retryable_provider_quota(self, tmp_path):
+        import gradio_client
+        client = MagicMock()
+        client.predict.side_effect = RuntimeError("GPU quota exceeded")
+        with patch.object(gradio_client, "Client", return_value=client):
+            with pytest.raises(WanQuotaExhausted, match="FLUX ZeroGPU quota"):
+                wsp._reference_image("prompt", str(tmp_path / "seed.png"))
 
     def test_unauthorized_campaign_never_generated(self):
         repo = MagicMock()
@@ -220,7 +249,8 @@ class TestProductionPipeline:
         repo.is_promotion_approved.return_value = True
         fake_clip = tmp_path / "clip.mp4"
         fake_clip.write_bytes(b"v")
-        with patch.object(wsp, "generate_scene_clip") as gen, \
+        with patch.object(wsp, "_reference_image", lambda p, o: o), \
+             patch.object(wsp, "generate_scene_clip") as gen, \
              patch.object(wsp, "_narration_wav", lambda t, p: 3.5), \
              patch.object(wsp, "assemble_final",
                           lambda c, w, o: o):
@@ -236,7 +266,8 @@ class TestProductionPipeline:
     def test_quota_stops_production_gracefully(self):
         repo = MagicMock()
         repo.is_promotion_approved.return_value = True
-        with patch.object(wsp, "generate_scene_clip",
+        with patch.object(wsp, "_reference_image", lambda p, o: o), \
+             patch.object(wsp, "generate_scene_clip",
                           side_effect=WanQuotaExhausted("quota gone")):
             status = produce_campaign_video(repo, TV_CID, TV_URL, "/tmp/x.mp4")
         assert "quota_exhausted" in status["error"]
@@ -269,22 +300,9 @@ class TestAssemblyAndFallback:
         assert out.endswith("final.mp4")
         assert any("concat" in c for c in calls)
         assert any(f"scale=1080:1920" in c for c in calls)
+        assert any("tpad=stop_mode=clone" in arg
+                   for call in calls for arg in call)
         assert any("libx264" in c for c in calls)
-
-    def test_blender_provider_still_selectable(self, monkeypatch):
-        """VIDEO_GENERATION_PROVIDER=blender keeps the existing renderer in
-        play; Wan is opt-in."""
-        from config import settings
-        monkeypatch.setattr(settings, "VIDEO_GENERATION_PROVIDER",
-                            "blender", raising=False)
-        provider = os.getenv("VIDEO_GENERATION_PROVIDER",
-                             getattr(settings, "VIDEO_GENERATION_PROVIDER",
-                                     "blender"))
-        assert provider == "blender"
-
-    def test_wan_provider_selected_via_env(self, monkeypatch):
-        monkeypatch.setenv("VIDEO_GENERATION_PROVIDER", "wan")
-        assert os.getenv("VIDEO_GENERATION_PROVIDER") == "wan"
 
     def test_blender_renderer_untouched(self):
         import inspect

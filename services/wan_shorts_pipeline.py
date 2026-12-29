@@ -6,19 +6,18 @@ Contract:
 - promotion_approved is the sole authorization source of truth: a video is
   generated ONLY for campaigns whose promotion is authorized in the DB.
 - Three distinct cinematic shots, product-specific, human-centred.
-- Uses the existing narration (edge-tts neural) + FFmpeg subtitle pipeline;
-  Wan clips carry the visuals, existing code carries voice/subs/assembly.
-- No auto-publish: output MP4 lands in media/wan_shorts/ for review.
-- Provider selection: VIDEO_GENERATION_PROVIDER=wan|blender; Blender stays
-  untouched as fallback.
+- Pairs Wan clips with Edge TTS narration and assembles them with FFmpeg.
+- This standalone WAN preview never publishes or falls back to another
+  renderer; the scheduled queue uses hybrid_shorts_pipeline.
 """
 import os
 import shutil
 import subprocess
 import tempfile
 
-from services.content_packages import PRODUCT_FACTS, CTA
+from services.content_packages import PRODUCT_FACTS
 from services.wan_video_provider import (
+    QUOTA_MARKERS,
     WanJob,
     WanProviderError,
     WanQuotaExhausted,
@@ -48,11 +47,10 @@ def _reference_image(prompt: str, out_path: str) -> str | None:
     """Generate a photorealistic 9:16 reference image with FREE FLUX.1-schnell
     ZeroGPU inference (separate free quota from Wan's), then Wan animates it
     image-to-video with consistent characters. Never claims to be Wan output
-    itself - it is the compositional seed frame. Falls back to a flat Pillow
-    layout only if FLUX is unreachable (logged loudly; production quality
-    depends on FLUX being up)."""
-    import os as _os
-    token = _os.getenv("HF_TOKEN")
+    itself - it is the compositional seed frame. Production fails closed if
+    the reference generator is unavailable; a placeholder is never sent to
+    Wan as a quality substitute."""
+    token = os.getenv("HF_TOKEN")
     try:
         from gradio_client import Client
         client = Client(FLUX_SPACE, token=token, verbose=False)
@@ -62,7 +60,9 @@ def _reference_image(prompt: str, out_path: str) -> str | None:
             width=720, height=1280, num_inference_steps=4,
             api_name="/infer")
         img_obj, _seed = result
-        src = getattr(img_obj, "path", None) or getattr(img_obj, "url", None)
+        src = (img_obj if isinstance(img_obj, (str, os.PathLike)) else
+               getattr(img_obj, "path", None) or
+               getattr(img_obj, "url", None))
         if not src:
             raise RuntimeError(f"FLUX returned no image: {result!r}")
         if os.path.isfile(src):
@@ -76,16 +76,15 @@ def _reference_image(prompt: str, out_path: str) -> str | None:
                 fh.write(r.content)
         return out_path
     except Exception as exc:
-        print(f"WARNING: FLUX reference generation failed "
-              f"({type(exc).__name__}: {exc}) - using flat Pillow seed. "
-              f"Video quality will be limited.")
-        from PIL import Image, ImageDraw
-        img = Image.new("RGB", (720, 1280), (24, 26, 34))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle([90, 420, 630, 800], radius=28,
-                            fill=(38, 42, 56))
-        img.save(out_path)
-        return out_path
+        detail = str(exc)
+        if token:
+            detail = detail.replace(token, "[redacted]")
+        if any(marker.lower() in detail.lower() for marker in QUOTA_MARKERS):
+            raise WanQuotaExhausted(
+                "FLUX ZeroGPU quota exhausted; defer Wan generation.") from exc
+        raise WanProviderError(
+            f"FLUX reference generation failed "
+            f"({type(exc).__name__}: {detail})") from exc
 
 
 def build_storyboard(campaign_id: str, campaign_url: str) -> dict | None:
@@ -104,24 +103,23 @@ def build_storyboard(campaign_id: str, campaign_url: str) -> dict | None:
                 "showing financial candlestick charts glowing softly on "
                 "screen. Slow dolly-in over the shoulder. " + STYLE),
              "narration": (
-                 "Every trader hits the same wall: the free plan runs out "
-                 "of room fast.")},
+                 "Need more chart indicators than TradingView's free plan "
+                 "allows?")},
             {"prompt": (
                  "Close-up of hands typing on the laptop, the screen "
                  "showing two chart panels side by side, the person nods "
                  "slowly, satisfied, comparing plans. Gentle handheld "
                  "camera. " + STYLE),
              "narration": (
-                 "TradingView's paid tiers mainly add indicators per "
-                 "chart, charts per tab, alert capacity and ad removal.")},
+                 "Paid plans add indicators, charts, alerts, remove ads.")},
             {"prompt": (
                  "The trader relaxes back in the chair with a small "
                  "confident smile, warm desk lamp glow, charts still "
                  "visible, looks toward camera with quiet confidence. "
                  "Slow push-in. " + STYLE),
              "narration": (
-                 "Compare the plans yourself - the link is below. " +
-                 facts["disclosure"])},
+                 "Compare plans below. Affiliate link; we may earn a "
+                 "commission.")},
         ]
     else:
         # Generic-but-factual storyboard from the verified facts list.
@@ -129,15 +127,15 @@ def build_storyboard(campaign_id: str, campaign_url: str) -> dict | None:
             {"prompt": ("A person at a tidy desk opens a laptop showing "
                         "generic product-related imagery, interested "
                         "expression. Slow dolly-in. " + STYLE),
-             "narration": f"A practical option: {name}."},
+             "narration": "Need a clear, practical plan for paying down debt?"},
             {"prompt": ("Close-up of the person using the product "
                         "naturally, soft light, satisfied nod. Gentle "
                         "handheld. " + STYLE),
-             "narration": ". ".join(facts["facts"][:1])},
+             "narration": ("The $7 workbook includes budgeting methods "
+                           "and worksheets.")},
             {"prompt": ("The person relaxes, small confident smile toward "
                         "camera, warm lighting. Slow push-in. " + STYLE),
-             "narration": (CTA.get(campaign_id, "") + " " +
-                           facts["disclosure"])},
+             "narration": "Get the download below. This is our product."},
         ]
     return {"product_name": name, "shots": shots,
             "campaign_url": campaign_url, "campaign_id": campaign_id}
@@ -200,6 +198,7 @@ def assemble_final(clips: list, wav_files: list, out_path: str) -> str:
             seg = os.path.join(work, f"seg{i}.mp4")
             subprocess.run(
                 ["ffmpeg", "-y", "-loglevel", "error", "-i", clip, "-i", wav,
+                 "-vf", "tpad=stop_mode=clone:stop_duration=30",
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(FPS),
                  "-c:a", "aac", "-b:a", "128k", "-shortest", seg],
                 check=True, timeout=300)

@@ -487,7 +487,8 @@ def run_daily_grind():
         from services.publishing_queue import (
             claim_next_rendered_for_upload, claim_next_short_for_render,
             ensure_shorts_columns, mark_rendered, mark_uploaded, set_status)
-        from services.shorts_renderer import ffmpeg_missing, render_short
+        from services.shorts_renderer import ffmpeg_missing
+        from services.hybrid_shorts_pipeline import produce_hybrid_short
         ensure_shorts_columns()
         MAX_SHORTS_PER_RUN = 2
         if ffmpeg_missing():
@@ -514,7 +515,27 @@ def run_daily_grind():
                 out = _short_video_output_path(item["id"])
                 set_status(item["id"], "generating")
                 try:
-                    path = render_short(pkg, out)
+                    result = produce_hybrid_short(
+                        camp_repo,
+                        str(item.get("campaign_id") or ""),
+                        pkg.get("campaign_url") or "",
+                        str(item["id"]),
+                        out)
+                    if result.get("error"):
+                        if result.get("retryable"):
+                            reason = result["error"]
+                            if not set_status(item["id"], "queued",
+                                              error=reason):
+                                raise RuntimeError(
+                                    f"Could not defer Short {item['id']}: {reason}")
+                            log_repo.log_action(
+                                "SHORTS", f"Deferred '{item['title'][:60]}': "
+                                f"{reason[:180]}")
+                            break
+                        raise RuntimeError(result["error"])
+                    path = result.get("video")
+                    if not path:
+                        raise RuntimeError("hybrid renderer returned no video")
                 except Exception as render_exc:
                     reason = f"{type(render_exc).__name__}: {render_exc}"
                     set_status(item["id"], "failed", error=reason)

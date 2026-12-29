@@ -137,7 +137,13 @@ existing queued items.
 
 This step is only for video rendering/upload; product ideas can still be
 reviewed without it. Automatic YouTube uploads also require the YouTube OAuth
-secrets described below.
+secrets described below. The scheduled renderer uses WAN-generated B-roll and
+a Blender/Rhubarb presenter whose mouth cues are timed to the generated
+narration. Add a Hugging Face read token with ZeroGPU access as the
+`HF_TOKEN` repository secret under **Settings → Secrets and variables →
+Actions**. The workflow installs Blender and Rhubarb; if the token or either
+provider is unavailable, the queue item fails with a logged reason instead of
+using the low-quality illustration fallback.
 
 ### 5. Use the workflow
 
@@ -262,10 +268,12 @@ channels that have valid credentials configured in GitHub Secrets:
 - **Pinterest:** pins can publish automatically when a complete pin, image,
   board ID, and OAuth credentials are available.
 - **YouTube Shorts:** rendering/upload can run automatically when the Shorts
-  migration, FFmpeg, and YouTube OAuth credentials are ready. The current
-  scheduled path uses Lovelyn's built-in animated renderer; WAN and Blender
-  are not wired into this scheduled job. Otherwise, check **Leads & Publishing
-  Queue** or download the workflow artifact for manual publishing.
+  migration, `HF_TOKEN`, Blender/Rhubarb, FFmpeg, and YouTube OAuth credentials
+  are ready. The hybrid video uses Blender/Rhubarb for lip-synced presenter
+  beats and WAN for a cinematic B-roll beat. If a provider is unavailable,
+  Lovelyn logs a render failure and does not upload a substitute. Otherwise,
+  check **Leads & Publishing Queue** or download the workflow artifact for
+  manual publishing.
 
 Not every product or channel gets a package on every run. Check Dashboard →
 **Agent Logs** or **Leads & Publishing Queue** for skipped channels and the
@@ -275,6 +283,7 @@ or manual fallback is requested.
 For YouTube automation, add these repository secrets under GitHub →
 **Settings → Secrets and variables → Actions → New repository secret**:
 `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN`.
+Add `HF_TOKEN` for WAN/FLUX video generation.
 Optionally set `YOUTUBE_VISIBILITY` to `public`, `unlisted`, or `private`
 (the code defaults to `public`). Use the same OAuth app/channel that owns the
 YouTube channel. Never paste the secret values into issues or chat.
