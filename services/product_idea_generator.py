@@ -6,7 +6,7 @@ owner.
 """
 
 
-def _as_list(value) -> list:
+def as_list(value) -> list[str]:
     if isinstance(value, list):
         return [str(item).strip() for item in value if str(item).strip()]
     if isinstance(value, str):
@@ -32,7 +32,7 @@ def build_product_idea(need: dict) -> dict | None:
     if not need_title or not problem:
         return None
 
-    features = _as_list(need.get("desired_features"))
+    features = as_list(need.get("desired_features"))
     feature_text = " ".join(features).lower()
     if any(word in feature_text for word in (
             "spreadsheet", "calculator", "formula", "tracker", "tracking",
@@ -57,7 +57,7 @@ def build_product_idea(need: dict) -> dict | None:
                    "the owner verifies its accuracy.")
 
     audience = (need.get("target_audience") or "").strip()
-    source_urls = _as_list(need.get("source_urls"))
+    source_urls = as_list(need.get("source_urls"))
     return {
         "need_id": str(need["id"]),
         "title": f"{need_title[:100]} — starter product hypothesis",

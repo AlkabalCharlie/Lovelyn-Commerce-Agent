@@ -15,6 +15,7 @@ from database.buyer_repositories import (
     BuyerProductMatchRepository,
 )
 from services.buyer_intent import score_band
+from services.product_idea_generator import as_list
 
 st.title("Buyer Intelligence")
 st.caption("AIDA buyer-need research, intent scoring and product matching. "
@@ -57,17 +58,17 @@ with tab_needs:
             st.markdown(f"**Problem:** {n['problem_description']}")
             st.markdown(f"**Audience:** {n.get('target_audience') or 'n/a'}")
             st.markdown(f"**Why this score:** {n['score_reasoning']}")
-            urls = json.loads(n.get("source_urls") or "[]")
+            urls = as_list(n.get("source_urls"))
             if urls:
                 st.markdown("**Evidence:**")
                 for u in urls[:6]:
                     st.markdown(f"- {u}")
-            feats = json.loads(n.get("desired_features") or "[]")
+            feats = as_list(n.get("desired_features"))
             if feats:
                 st.markdown(f"**Desired features:** {', '.join(feats)}")
             if n.get("price_sensitivity"):
                 st.markdown(f"**Price sensitivity:** {n['price_sensitivity']}")
-            objs = json.loads(n.get("common_objections") or "[]")
+            objs = as_list(n.get("common_objections"))
             if objs:
                 st.markdown(f"**Common objections:** {', '.join(objs)}")
             matches = matches_repo.for_need(n["id"])
@@ -90,7 +91,7 @@ with tab_needs:
                     if m.get("gate_explanation"):
                         st.caption(f"Gate: {m['gate_explanation']}")
                     st.caption(m["match_reasoning"])
-                    missing = json.loads(m.get("missing_info") or "[]")
+                    missing = as_list(m.get("missing_info"))
                     if missing:
                         st.caption("Missing: " + "; ".join(missing))
             else:

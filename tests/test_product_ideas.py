@@ -1,6 +1,7 @@
 from services.digital_product_assets import (
     build_short_package, can_publish_product_assets)
 from services.product_idea_generator import build_product_idea
+from services.product_idea_generator import as_list
 from models.product import is_valid_price_text
 
 
@@ -38,6 +39,13 @@ def test_product_idea_is_supported_by_repeated_need_and_preserves_evidence():
 def test_single_source_or_weak_need_does_not_become_product_idea():
     assert build_product_idea(_need(evidence_count=1)) is None
     assert build_product_idea(_need(intent_score=39)) is None
+
+
+def test_json_list_helper_accepts_native_jsonb_and_encoded_values():
+    values = ["https://example.com/evidence", "another source"]
+    assert as_list(values) == values
+    assert as_list('["first", "second"]') == ["first", "second"]
+    assert as_list(None) == []
 
 
 def test_price_requires_a_positive_amount_and_currency():

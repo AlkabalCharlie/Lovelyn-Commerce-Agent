@@ -8,6 +8,7 @@ from database.buyer_repositories import ProductIdeaRepository
 from models.product import Product, is_valid_price_text
 from services.campaign_generator import generate_campaign
 from services.merchant_identifier import identify_merchant
+from services.product_idea_generator import as_list
 
 if not require_login():
     st.error("Owner authentication required.")
@@ -35,19 +36,6 @@ if not ideas:
     st.stop()
 
 
-def _as_list(value):
-    if isinstance(value, list):
-        return value
-    if isinstance(value, str):
-        import json
-        try:
-            parsed = json.loads(value)
-        except ValueError:
-            return []
-        return parsed if isinstance(parsed, list) else []
-    return []
-
-
 for idea in ideas:
     title = idea["title"]
     with st.container(border=True):
@@ -61,10 +49,10 @@ for idea in ideas:
         st.markdown(f"**Problem observed:** {idea['problem']}")
         st.markdown(f"**Potential audience:** {idea['target_audience'] or 'Needs owner review'}")
         st.markdown(f"**Low-cost format hypothesis:** {idea['proposed_format']}")
-        features = _as_list(idea.get("desired_features"))
+        features = as_list(idea.get("desired_features"))
         if features:
             st.markdown("**Requested features:** " + "; ".join(features))
-        outline = _as_list(idea.get("outline"))
+        outline = as_list(idea.get("outline"))
         if outline:
             st.markdown("**Possible first version:**")
             for item in outline:
@@ -76,7 +64,7 @@ for idea in ideas:
             "buyers will pay or that the proposed format is right."
         )
 
-        source_urls = _as_list(idea.get("source_urls"))
+        source_urls = as_list(idea.get("source_urls"))
         if source_urls:
             with st.expander("Buyer evidence"):
                 for index, url in enumerate(source_urls, 1):

@@ -28,6 +28,7 @@ from services.buyer_intent import (
 )
 from services.buyer_product_matching import recommend_for_need
 from services.buyer_sources import collect_all
+from services.product_idea_generator import as_list
 
 REPORT_RECIPIENT_DEFAULT = "chuka.cokafor@gmail.com"
 MAX_NEEDS_PER_RUN = 15
@@ -337,15 +338,13 @@ def build_daily_report(run_date: date = None) -> str:
                      f"({score_band(n['intent_score'])})")
         lines.append(f"   Confidence   : {n['confidence']} "
                      f"({n['evidence_count']} independent discussion(s))")
-        urls = n.get("source_urls") or []
-        if isinstance(urls, str):
-            urls = json.loads(urls)
+        urls = as_list(n.get("source_urls"))
         for u in urls[:3]:
             lines.append(f"   Evidence     : {u}")
-        feats = json.loads(n.get("desired_features") or "[]")
+        feats = as_list(n.get("desired_features"))
         lines.append(f"   Wanted       : {'; '.join(feats[:3]) or 'not stated'}")
         lines.append(f"   Price        : {n.get('price_sensitivity') or 'not stated'}")
-        objs = json.loads(n.get("common_objections") or "[]")
+        objs = as_list(n.get("common_objections"))
         lines.append(f"   Objections   : {'; '.join(objs[:3]) or 'none recorded'}")
 
     # ---- Product discovery findings ----
@@ -378,7 +377,7 @@ def build_daily_report(run_date: date = None) -> str:
                          f"{m.get('commission_note') or ''}")
             lines.append(f"  Gate: {m.get('gate_explanation') or 'n/a'}")
             lines.append(f"  Why: {m['match_reasoning'][:200]}")
-            missing = json.loads(m.get("missing_info") or "[]")
+            missing = as_list(m.get("missing_info"))
             if missing:
                 lines.append(f"  Missing info: {'; '.join(missing)}")
             lines.append(f"  Campaign status: "
