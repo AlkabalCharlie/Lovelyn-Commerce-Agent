@@ -58,6 +58,11 @@ verified listings: Lovelyn does not invent ASINs, prices, ratings, images,
 availability, commissions, or tagged affiliate URLs, and it does not scrape
 Amazon.
 
+Buyer research runs once per day by default. To retry it after new code is
+deployed or after source recovery, manually dispatch **Daily Autonomous Grind**
+with **Re-run today's buyer research** enabled. This updates that day's
+research record but does not resend a report already sent that day.
+
 The [Amazon Creators API documentation](https://affiliate-program.amazon.com/creatorsapi/docs/en-us/introduction)
 currently requires at least 10 qualifying sales in the past 30 days. Until
 the Associates account meets the current API requirements and an authorized

@@ -86,6 +86,8 @@ def search_reddit(search_terms, subreddits=None, session=None,
         if not ok:
             evidence.append({"_failed": True, "source": "reddit",
                              "reason": payload})
+            if payload in ("http_403_backoff", "http_429_backoff"):
+                break
             sleep_fn(SECONDS_BETWEEN_CALLS)
             continue
         for child in (payload.get("data") or {}).get("children") or []:

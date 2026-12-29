@@ -41,8 +41,8 @@ MAX_PRODUCTS_PER_NEED = 8
 
 # Product-seeking phrases, deliberately excluding software/app discovery.
 SEARCH_TERMS = [
-    "recommend a product for", "what do you use for",
-    "best product for", "worth buying for", "what should i buy for",
+    "what do you recommend", "any recommendations for", "what do you use",
+    "worth buying", "best product",
 ]
 PHYSICAL_PRODUCT_SUBREDDITS = [
     "BuyItForLife", "HomeImprovement", "CleaningTips", "organization",
@@ -69,7 +69,8 @@ def _extract_features(text_value):
     return [f.strip(" ,.-") for f in fragments][:4]
 
 
-def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
+def run_buyer_intelligence(run_date: date = None, session=None,
+                           force: bool = False) -> dict:
     """One full research cycle. Returns a status dict; NEVER raises into the
     agent's daily grind."""
     run_date = run_date or date.today()
@@ -83,10 +84,13 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
               "email_reason": None, "skipped_reason": None}
 
     try:
-        if not run_repo.start(run_date):
-            status["skipped_reason"] = "already_ran_today"
+        if not run_repo.start(run_date, force=force):
+            status["skipped_reason"] = (
+                "run_in_progress_or_recently_started" if force
+                else "already_ran_today")
             log_repo.log_action("BUYER_INTEL",
-                                f"{run_date}: already ran; skipping (duplicate guard).")
+                                f"{run_date}: {status['skipped_reason']}; "
+                                "skipping (duplicate guard).")
             return status
     except Exception as exc:
         status["skipped_reason"] = f"db_unavailable: {type(exc).__name__}"
@@ -262,22 +266,27 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
 
     # ---- 8-10. Report generation + idempotent send ------------------------
     try:
-        report_text = build_daily_report(run_date)
-        subject = f"Lovelyn Daily Buyer Intelligence Report — {run_date}"
-        from services import gmail_report
-        ok, result = gmail_report.send_report(subject, report_text)
-        if ok:
-            if run_repo.mark_email_sent(run_date):
-                status["email_sent"] = True
-                log_repo.log_action("BUYER_INTEL",
-                                    f"{run_date}: daily buyer intelligence report sent.")
-            else:
-                status["email_reason"] = "already_sent_elsewhere"
+        if run_repo.already_sent(run_date):
+            status["email_reason"] = "already_sent_today"
         else:
-            run_repo.mark_email_failed(run_date, result)
-            status["email_reason"] = result
-            log_repo.log_action("BUYER_INTEL",
-                                f"{run_date}: report email NOT sent ({result[:120]}).")
+            report_text = build_daily_report(run_date)
+            subject = f"Lovelyn Daily Buyer Intelligence Report — {run_date}"
+            from services import gmail_report
+            ok, result = gmail_report.send_report(subject, report_text)
+            if ok:
+                if run_repo.mark_email_sent(run_date):
+                    status["email_sent"] = True
+                    log_repo.log_action(
+                        "BUYER_INTEL",
+                        f"{run_date}: daily buyer intelligence report sent.")
+                else:
+                    status["email_reason"] = "already_sent_elsewhere"
+            else:
+                run_repo.mark_email_failed(run_date, result)
+                status["email_reason"] = result
+                log_repo.log_action(
+                    "BUYER_INTEL",
+                    f"{run_date}: report email NOT sent ({result[:120]}).")
     except Exception as exc:
         run_repo.mark_email_failed(run_date, str(exc))
         status["email_reason"] = f"{type(exc).__name__}: {exc}"

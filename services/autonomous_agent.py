@@ -587,7 +587,9 @@ def run_daily_grind():
     # reruns the same date are no-ops (buyer_intel_runs.run_date UNIQUE).
     try:
         from services.buyer_intelligence_daily import run_buyer_intelligence
-        intel = run_buyer_intelligence()
+        intel = run_buyer_intelligence(
+            force=os.getenv("BUYER_INTEL_FORCE", "").strip().lower()
+            in ("1", "true", "yes"))
         skipped = intel.get("skipped_reason")
         if skipped:
             log_repo.log_action("BUYER_INTEL", f"Skipped: {skipped}.")

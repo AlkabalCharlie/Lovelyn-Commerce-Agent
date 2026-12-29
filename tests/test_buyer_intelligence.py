@@ -86,6 +86,32 @@ def test_physical_research_can_disable_tech_biased_hacker_news_source():
     assert "reddit.com" in session.urls[0]
 
 
+def test_reddit_search_stops_after_rate_limit_or_block():
+    from services.buyer_sources import search_reddit
+
+    class Response:
+        status_code = 403
+
+    class Session:
+        def __init__(self):
+            self.calls = 0
+
+        def get(self, url, **kwargs):
+            self.calls += 1
+            return Response()
+
+    session = Session()
+    sleeps = []
+    results = search_reddit(
+        ["what do you recommend", "worth buying"],
+        subreddits=["pets", "DIY"], session=session, max_calls=5,
+        sleep_fn=sleeps.append)
+
+    assert session.calls == 1
+    assert sleeps == [30]
+    assert results[0]["reason"] == "http_403_backoff"
+
+
 # ------------------------------------------------------------ intent scoring
 def test_high_intent_post_scores_above_80():
     result = score_buyer_intent(
@@ -341,3 +367,49 @@ def test_run_ledger_email_sent_semantics():
     from datetime import date as _d
     assert ledger.mark_email_sent(_d(2026, 1, 1)) is True
     assert ledger.mark_email_sent(_d(2026, 1, 1)) is False
+
+
+def test_forced_buyer_research_reruns_completed_day_without_resending_email(
+        monkeypatch):
+    from datetime import date
+    from services import buyer_intelligence_daily as daily
+
+    calls = []
+
+    class RunRepo:
+        def start(self, run_date, force=False):
+            calls.append(force)
+            return force
+
+        def finish(self, run_date, **kwargs):
+            pass
+
+        def already_sent(self, run_date):
+            return True
+
+    class LogRepo:
+        def log_action(self, *args):
+            pass
+
+    class EmptyRepo:
+        pass
+
+    class ProductRepo:
+        def list_products(self):
+            return []
+
+    monkeypatch.setattr(daily, "AgentLogRepository", LogRepo)
+    monkeypatch.setattr(daily, "BuyerIntelRunRepository", RunRepo)
+    monkeypatch.setattr(daily, "BuyerEvidenceRepository", EmptyRepo)
+    monkeypatch.setattr(daily, "BuyerNeedsRepository", EmptyRepo)
+    monkeypatch.setattr(daily, "BuyerProductMatchRepository", EmptyRepo)
+    monkeypatch.setattr(daily, "ProductRepository", ProductRepo)
+    monkeypatch.setattr(
+        daily, "collect_all", lambda *args, **kwargs: ([], [], []))
+
+    result = daily.run_buyer_intelligence(
+        run_date=date(2026, 12, 29), force=True)
+
+    assert calls == [True]
+    assert result["skipped_reason"] is None
+    assert result["email_reason"] == "already_sent_today"

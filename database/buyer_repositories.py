@@ -197,13 +197,25 @@ class BuyerProductMatchRepository:
 class BuyerIntelRunRepository:
     """Daily run ledger + email idempotency sentinel."""
 
-    def start(self, run_date: date) -> bool:
-        """Returns False when this date ALREADY has a run (rerun protection)."""
+    def start(self, run_date: date, force: bool = False) -> bool:
+        """Start the daily run once, or explicitly rerun a completed date.
+
+        A force rerun cannot take over a run that is still active; an old
+        unfinished record may be retried after 30 minutes.
+        """
         with engine.begin() as connection:
             result = connection.execute(text(
                 "INSERT INTO buyer_intel_runs (run_date) VALUES (:d) "
-                "ON CONFLICT (run_date) DO NOTHING RETURNING id"),
-                {"d": run_date})
+                "ON CONFLICT (run_date) DO UPDATE SET "
+                "started_at = now(), finished_at = NULL, "
+                "sources_ok = '[]'::jsonb, sources_failed = '[]'::jsonb, "
+                "evidence_collected = 0, needs_upserted = 0, "
+                "products_matched = 0, unmet_opportunities = 0, "
+                "report_error = NULL "
+                "WHERE :force AND (buyer_intel_runs.finished_at IS NOT NULL "
+                "OR buyer_intel_runs.started_at < now() - interval '30 minutes') "
+                "RETURNING id"),
+                {"d": run_date, "force": force})
             return result.first() is not None
 
     def finish(self, run_date: date, *, sources_ok: list, sources_failed: list,
