@@ -2,8 +2,9 @@
 
 Contract (spec sections 6 & 7):
 - Consumption order: highest-priority buyer-need clusters first.
-- Candidates come from the EXISTING verified product table plus optional
-  external affiliate-program search - never invented.
+- Candidates scored here come only from the EXISTING verified product table.
+  Amazon search leads are separate and are not matchable until the owner
+  verifies and adds the actual product.
 - Only VERIFIED facts are recorded: price only when actually observed,
   commission only with a provenance note. "High commission" alone never
   selects a product.
@@ -68,6 +69,64 @@ _DOMAIN_LEXICON = {
         "rug", "carpet", "flooring", "anti-fatigue", "non-slip mat",
         "heavy duty mat",
     ),
+    "pet_supplies": (
+        "dog", "dogs", "cat", "cats", "pet", "pets", "litter box",
+        "pet hair", "leash", "crate", "grooming",
+    ),
+    "kitchen_tools": (
+        "kitchen", "cookware", "cooking", "meal prep", "food prep",
+        "pantry", "kitchen knife", "coffee maker",
+    ),
+    "cleaning_products": (
+        "cleaning supplies", "cleaning tools", "laundry", "stain remover",
+        "vacuum", "mop", "dusting",
+    ),
+    "home_organization": (
+        "storage", "organize", "organizing", "closet", "drawer", "clutter",
+        "shelf", "cable management", "entryway", "mudroom",
+    ),
+    "garden_outdoors": (
+        "garden", "gardening", "planting", "camping", "hiking",
+        "outdoor gear", "yard",
+    ),
+    "fitness_equipment": (
+        "workout equipment", "fitness gear", "gym", "exercise equipment",
+        "running", "yoga mat", "dumbbell", "treadmill",
+    ),
+    "travel_gear": (
+        "luggage", "suitcase", "carry-on", "packing cubes",
+        "travel organizer",
+    ),
+    "camera_video_gear": (
+        "camera", "tripod", "microphone", "ring light",
+        "filming equipment", "video recording",
+    ),
+    "office_equipment": (
+        "desk", "ergonomic", "keyboard", "monitor stand", "office chair",
+        "wrist rest",
+    ),
+    "craft_supplies": (
+        "sewing", "crochet", "knitting", "craft supplies",
+        "painting supplies", "woodworking tools",
+    ),
+    "automotive_accessories": (
+        "car accessory", "automotive", "vehicle", "tire", "car detailing",
+        "garage",
+    ),
+    "baby_products": (
+        "baby", "toddler", "stroller", "diaper", "nursery",
+    ),
+    "electronics_accessories": (
+        "charger", "charging cable", "usb cable", "phone stand",
+        "phone mount", "headphones", "adapter",
+    ),
+    "beauty_tools": (
+        "hair styling", "hair dryer", "makeup", "skincare", "beauty",
+        "nail care",
+    ),
+    "fashion_accessories": (
+        "clothing", "shoes", "outfit", "handbag", "jewelry", "fashion",
+    ),
     "games_entertainment": (
         "games", "game", "html5", "gaming", "playable", "arcade",
         "puzzle game", "browser game",
@@ -104,6 +163,57 @@ _PROBLEM_FUNCTIONS = {
         "protect", "cover", "cushion", "absorb", "shield", "barrier",
         "anti-fatigue", "non-slip",
     ),
+    "pet_supplies": (
+        "remove", "removes", "remove pet hair", "groom", "walk", "feed",
+        "contain", "litter",
+        "clean pet", "train",
+    ),
+    "kitchen_tools": (
+        "prepare food", "cook", "store food", "organize pantry",
+        "cut ingredients", "make coffee",
+    ),
+    "cleaning_products": (
+        "clean", "remove stains", "wash", "vacuum", "mop", "dust",
+    ),
+    "home_organization": (
+        "store", "organize", "declutter", "sort", "hang", "contain",
+    ),
+    "garden_outdoors": (
+        "plant", "grow", "prune", "water plants", "camp", "hike",
+    ),
+    "fitness_equipment": (
+        "exercise", "work out", "stretch", "lift weights", "run",
+    ),
+    "travel_gear": (
+        "pack", "carry luggage", "organize travel", "protect belongings",
+    ),
+    "camera_video_gear": (
+        "record video", "stabilize camera", "mount camera",
+        "light a scene", "capture audio",
+    ),
+    "office_equipment": (
+        "support posture", "organize desk", "type", "position monitor",
+        "reduce wrist strain",
+    ),
+    "craft_supplies": (
+        "sew", "crochet", "knit", "paint", "build", "craft",
+    ),
+    "automotive_accessories": (
+        "maintain car", "repair vehicle", "clean car", "protect vehicle",
+    ),
+    "baby_products": (
+        "carry baby", "change diaper", "organize nursery", "feed baby",
+    ),
+    "electronics_accessories": (
+        "charge device", "mount phone", "connect device",
+        "protect electronics",
+    ),
+    "beauty_tools": (
+        "style hair", "dry hair", "apply makeup", "care for skin",
+    ),
+    "fashion_accessories": (
+        "carry belongings", "wear", "dress", "store jewelry",
+    ),
     "games_entertainment": (
         "play", "entertainment", "playable", "fun", "casual gaming",
     ),
@@ -121,13 +231,15 @@ _PROBLEM_FUNCTIONS = {
 def _domains_of(text_value: str) -> set:
     lowered = (text_value or "").lower()
     return {domain for domain, words in _DOMAIN_LEXICON.items()
-            if any(w in lowered for w in words)}
+            if any(re.search(rf"\b{re.escape(w)}\b", lowered)
+                   for w in words)}
 
 
 def _functions_of(text_value: str) -> set:
     lowered = (text_value or "").lower()
     return {domain for domain, words in _PROBLEM_FUNCTIONS.items()
-            if any(w in lowered for w in words)}
+            if any(re.search(rf"\b{re.escape(w)}\b", lowered)
+                   for w in words)}
 
 
 def _need_domain(need: dict) -> str:
@@ -137,7 +249,16 @@ def _need_domain(need: dict) -> str:
                   f"{need.get('problem_description', '')} "
                   f"{' '.join(need.get('desired_features') or [])}").lower()
     domains = _domains_of(text_value)
-    for preferred in ("home_physical", "financial_advice", "debt_budgeting",
+    for preferred in (
+                      "home_physical",
+                      "pet_supplies", "kitchen_tools", "cleaning_products",
+                      "home_organization", "garden_outdoors",
+                      "fitness_equipment", "travel_gear",
+                      "camera_video_gear", "office_equipment",
+                      "craft_supplies", "automotive_accessories",
+                      "baby_products", "electronics_accessories",
+                      "beauty_tools", "fashion_accessories",
+                      "financial_advice", "debt_budgeting",
                       "games_entertainment", "ai_content",
                       "trading_markets", "software_tools"):
         if preferred in domains:

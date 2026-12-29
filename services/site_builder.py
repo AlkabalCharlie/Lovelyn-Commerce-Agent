@@ -15,6 +15,7 @@ from config.settings import (
     SUPABASE_USERNAME,
 )
 from database.repositories import CampaignRepository
+from services.affiliate_disclosures import disclosure_for_affiliate
 
 import os as _os
 
@@ -27,8 +28,8 @@ _CSS = "body{font-family:system-ui,sans-serif;margin:0;background:#f7f8fa;color:
        "@media (max-width:480px){.hero{margin:0 -20px 20px;border-radius:0}}"
 
 _DISCLOSURE = (
-    '<p class="disclosure">Disclosure: if you buy through links on this page, '
-    "we may earn a commission at no extra cost to you. Opinions are our own.</p>"
+    "Disclosure: if you buy through links on this page, we may earn a "
+    "commission at no extra cost to you. Opinions are our own."
 )
 
 _BEACON = """
@@ -155,7 +156,13 @@ def render_campaign_page(camp: dict, anon_key: str, rest_url: str, base_url: str
         '<p class="disclosure">Disclosure: this is our own product. If you buy '
         "through this page we receive the proceeds at no extra cost to you. "
         "Opinions are our own.</p>"
-        if is_owned else _DISCLOSURE
+        if is_owned else (
+            '<p class="disclosure">'
+            + html.escape(disclosure_for_affiliate(
+                merchant, dest, _DISCLOSURE,
+            ))
+            + "</p>"
+        )
     )
     cta = _utm(dest, str(camp["id"]), include_campaign_id=is_owned)
     cta_label = "View the product &rarr;"

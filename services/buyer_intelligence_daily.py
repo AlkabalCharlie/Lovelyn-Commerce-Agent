@@ -28,19 +28,25 @@ from services.buyer_intent import (
 )
 from services.buyer_product_matching import recommend_for_need
 from services.buyer_sources import collect_all
+from services.affiliate_product_research import (
+    build_amazon_searches,
+    infer_physical_categories,
+    recommend_promotion_channels,
+)
 from services.product_idea_generator import as_list
 
 REPORT_RECIPIENT_DEFAULT = "chuka.cokafor@gmail.com"
 MAX_NEEDS_PER_RUN = 15
 MAX_PRODUCTS_PER_NEED = 8
 
-# Distinct research term seeds - actual buyer language, not brand names.
+# Product-seeking phrases, deliberately excluding software/app discovery.
 SEARCH_TERMS = [
-    "looking for a tool that", "is there an app to", "worth buying",
-    "where can i buy", "recommend a", "cheaper alternative to",
-    "struggling to keep track of", "how do i organize my",
-    "spreadsheet to track", "template for", "checklist for",
-    "wish there was a tool",
+    "recommend a product for", "what do you use for",
+    "best product for", "worth buying for", "what should i buy for",
+]
+PHYSICAL_PRODUCT_SUBREDDITS = [
+    "BuyItForLife", "HomeImprovement", "CleaningTips", "organization",
+    "gardening", "dogs", "Cooking", "CampingGear", "DIY", "Frugal",
 ]
 
 
@@ -73,6 +79,7 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
     status = {"run_date": str(run_date), "evidence": 0, "needs": 0,
               "matched": 0, "unmet": 0, "email_sent": False,
               "ideas_proposed": 0, "ideas_error": None,
+              "physical_leads": 0,
               "email_reason": None, "skipped_reason": None}
 
     try:
@@ -90,7 +97,9 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
     new_evidence = 0
     try:
         evidence_records, sources_ok, sources_failed = collect_all(
-            SEARCH_TERMS, session=session)
+            SEARCH_TERMS, session=session,
+            subreddits=PHYSICAL_PRODUCT_SUBREDDITS,
+            include_hacker_news=False)
     except Exception as exc:
         sources_failed.append(f"collect_all: {type(exc).__name__}")
         log_repo.log_action("BUYER_INTEL",
@@ -148,10 +157,19 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
         latest = max((r.get("published_at") or "") for r in rows) or None
         combined_text = " ".join(r["title"] + " " + (r.get("body") or "")
                                  for r in rows)
+        representative = max(
+            rows, key=lambda r: len(r.get("body") or ""))
+        problem_description = (
+            representative.get("body") or representative["title"])[:1000]
         features = _extract_features(combined_text)
         objections = [v for v in
                       ("scam", "too expensive", "is it worth", "refund")
                       if v in combined_text.lower()]
+        categories = infer_physical_categories({
+            "title": _need_title(rows),
+            "problem_description": combined_text,
+            "desired_features": features,
+        })
         price_note = None
         import re as _re
         m = _re.search(r"(?:under|around|budget of)\s*\$?\s*(\d+)",
@@ -161,9 +179,8 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
         try:
             nid = needs_repo.upsert(
                 cluster_key=ck, title=_need_title(rows),
-                problem_description=max(
-                    (rows), key=lambda r: len(r.get("body") or ""))["title"],
-                target_audience=(rows[0].get("context") or "") or None,
+                problem_description=problem_description,
+                target_audience=None,
                 aida_stage=stage, intent_score=blended,
                 score_reasoning=" | ".join(best["reasoning"])[:2000],
                 observed=sorted(set(best["observed"])),
@@ -172,7 +189,7 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
                 latest_evidence_at=latest, desired_features=features,
                 price_sensitivity=price_note,
                 common_objections=objections,
-                unmet_aspects=[], suggested_categories=[])
+                unmet_aspects=[], suggested_categories=categories)
             if nid:
                 needs_upserted += 1
                 need_ids.append(nid)
@@ -228,22 +245,10 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
         except Exception:
             continue
 
-    # ---- 7b. Unmet needs -> owner-reviewed product hypotheses --------------
-    try:
-        from database.buyer_repositories import ProductIdeaRepository
-        from services.product_idea_generator import build_product_idea
-
-        idea_repo = ProductIdeaRepository()
-        for need in unmet[:5]:
-            idea = build_product_idea(need)
-            if idea and idea_repo.ensure_proposal(idea):
-                status["ideas_proposed"] += 1
-    except Exception as exc:
-        status["ideas_error"] = f"{type(exc).__name__}: {exc}"
-        log_repo.log_action(
-            "PRODUCT_IDEAS",
-            f"Product-idea proposals not saved: {type(exc).__name__}. "
-            "Check database/migrations/product_ideas.sql.")
+    # Search leads are generated from persisted buyer needs, not from
+    # unverified Amazon listings or newly proposed owner-built products.
+    status["physical_leads"] = sum(
+        bool(build_amazon_searches(need)) for need in unmet)
 
     run_repo.finish(run_date, sources_ok=sources_ok,
                     sources_failed=sources_failed,
@@ -282,7 +287,7 @@ def run_buyer_intelligence(run_date: date = None, session=None) -> dict:
         f"{run_date}: evidence +{new_evidence} (sources ok={len(sources_ok)}, "
         f"failed={len(sources_failed)}), needs upserted={needs_upserted}, "
         f"product matches={products_matched}, unmet={len(unmet)}, "
-        f"new product ideas={status['ideas_proposed']}, "
+        f"physical Amazon search leads={status['physical_leads']}, "
         f"email_sent={status['email_sent']}.")
     return status
 
@@ -385,6 +390,30 @@ def build_daily_report(run_date: date = None) -> str:
     if not found_any:
         lines.append("(no product matches yet)")
 
+    # ---- Physical Amazon search leads (not verified listings) -------------
+    lines.append("")
+    lines.append("AMAZON PRODUCT SEARCH LEADS")
+    lines.append("-" * 60)
+    lines.append("(search queries only; listing details and affiliate links "
+                 "must be verified by the owner)")
+    physical_leads = [
+        (n, build_amazon_searches(n))
+        for n in needs
+    ]
+    physical_leads = [(n, searches) for n, searches in physical_leads
+                      if searches]
+    if not physical_leads:
+        lines.append("(no physical-product category identified yet)")
+    for need, searches in physical_leads[:5]:
+        lines.append(f"\n- {need['title']} ({need['intent_score']}/100)")
+        for search in searches[:2]:
+            lines.append(f"  {search['category_label']}: {search['query']}")
+            lines.append(f"  Search: {search['url']}")
+        channels = recommend_promotion_channels(need)
+        if channels:
+            lines.append(f"  Channel fit: {channels[0]['name']} "
+                         f"({channels[0]['fit']})")
+
     # ---- Unmet market opportunities ----
     lines.append("")
     lines.append("UNMET MARKET OPPORTUNITIES")
@@ -395,7 +424,8 @@ def build_daily_report(run_date: date = None) -> str:
     for n in unmet:
         lines.append(f"- [{n['intent_score']}/100] {n['title']} "
                      f"({n['aida_stage']}, {n['confidence']} confidence)")
-    lines.append("(these feed tomorrow's product discovery)")
+    lines.append("(verify a real listing, tracked affiliate link, product "
+                 "facts, and disclosure before promotion)")
 
     # ---- Tomorrow's research priorities ----
     lines.append("")

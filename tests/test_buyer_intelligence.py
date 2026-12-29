@@ -14,7 +14,7 @@ from services.buyer_intent import (  # noqa: E402
     dedupe_key, score_band, score_buyer_intent,
 )
 from services.buyer_product_matching import (  # noqa: E402
-    match_product, parse_price_bound, recommend_for_need,
+    DIRECT, match_product, parse_price_bound, recommend_for_need,
 )
 
 
@@ -52,6 +52,38 @@ def test_attention_stage_from_pain_only():
 def test_no_signal_is_none():
     stage, matched = classify_aida("The weather is nice today")
     assert stage == NONE
+
+
+def test_physical_product_recommendation_language_is_research_or_purchase():
+    assert classify_aida("Can anyone recommend a product for a messy pantry?")[0] == INTEREST
+    assert classify_aida("What product should I buy for a muddy entryway?")[0] == ACTION
+
+
+def test_physical_research_can_disable_tech_biased_hacker_news_source():
+    from services.buyer_sources import collect_all
+
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"data": {"children": []}}
+
+    class Session:
+        def __init__(self):
+            self.urls = []
+
+        def get(self, url, **kwargs):
+            self.urls.append(url)
+            return Response()
+
+    session = Session()
+    collect_all(
+        ["recommend a product for"], session=session,
+        sleep_fn=lambda _: None, subreddits=[], include_hacker_news=False)
+
+    assert len(session.urls) == 1
+    assert "reddit.com" in session.urls[0]
 
 
 # ------------------------------------------------------------ intent scoring
@@ -205,6 +237,79 @@ def test_price_bound_parsing():
     assert parse_price_bound("under $30") == 3000
     assert parse_price_bound("budget of 50 dollars") == 5000
     assert parse_price_bound("no budget mentioned") is None
+
+
+def test_pet_product_is_relevant_to_a_physical_buyer_need():
+    from services.buyer_product_matching import relevance_gate
+
+    need = {
+        "title": "Remove dog hair from the couch",
+        "problem_description": "Need a reusable way to remove pet hair from upholstery.",
+        "desired_features": ["reusable", "works on upholstery"],
+        "target_audience": "dog owners",
+    }
+    product = FakeProduct(
+        "Reusable pet hair remover",
+        "Reusable tool removes dog hair and pet fur from upholstery and couches.",
+        affiliate_url="https://amazon.com/example?tag=owner-20")
+
+    assert relevance_gate(need, product)["classification"] == DIRECT
+
+
+def test_amazon_research_creates_searches_not_listing_facts_or_affiliate_links():
+    from services.affiliate_product_research import (
+        build_amazon_searches,
+        infer_physical_categories,
+    )
+
+    need = {
+        "title": "Dog hair all over the couch",
+        "problem_description": "Looking for a way to remove dog hair from upholstery.",
+    }
+    searches = build_amazon_searches(need)
+
+    assert "pets" in infer_physical_categories(need)
+    assert searches
+    assert searches[0]["url"].startswith("https://www.amazon.com/s?")
+    assert "dog" in searches[0]["query"]
+    assert "tag=" not in searches[0]["url"]
+    assert not any(key in searches[0] for key in (
+        "asin", "price", "rating", "availability", "commission"))
+
+
+def test_physical_category_uses_need_evidence_and_avoids_word_substrings():
+    from services.affiliate_product_research import infer_physical_categories
+
+    assert infer_physical_categories({
+        "title": "Apartment issue",
+        "problem_description": "Dog hair keeps collecting on the couch.",
+    }) == ["pets"]
+    assert infer_physical_categories({
+        "title": "Need a way to indicate progress",
+        "problem_description": "A software dashboard should organize data.",
+    }) == []
+
+
+def test_software_need_does_not_get_forced_into_physical_amazon_lead():
+    from services.affiliate_product_research import build_amazon_searches
+
+    assert build_amazon_searches({
+        "title": "AI video editing tool",
+        "problem_description": "Looking for an app to generate video clips.",
+    }) == []
+
+
+def test_promotion_guidance_distinguishes_pinterest_merchant_features():
+    from services.affiliate_product_research import recommend_promotion_channels
+
+    channels = recommend_promotion_channels({
+        "title": "Storage ideas for a cluttered entryway",
+        "problem_description": "Need to organize shoes and bags by the door.",
+    })
+
+    pinterest = next(c for c in channels if c["name"] == "Pinterest organic Pins")
+    assert "affiliate marketers" in pinterest["readiness"]
+    assert any(c["name"] == "YouTube Shorts" for c in channels)
 
 
 # ---------------------------------------------------- email idempotency logic

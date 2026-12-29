@@ -32,6 +32,16 @@ def test_campaign_page_has_disclosure_and_seo():
     assert f"{BASE}campaign-abc-123.html" in page
 
 
+def test_amazon_campaign_page_includes_associates_disclosure():
+    amazon = dict(CAMP, merchant="Amazon",
+                  product_url="https://www.amazon.com/dp/B012345678")
+    page = render_campaign_page(
+        amazon, "ANONKEY", "https://ref.supabase.co", BASE)
+
+    assert "As an Amazon Associate I earn from qualifying purchases." in page
+    assert "we may earn a commission at no extra cost to you" in page
+
+
 def test_index_links_to_campaign_pages():
     idx = render_index([CAMP])
     assert "campaign-abc-123.html" in idx

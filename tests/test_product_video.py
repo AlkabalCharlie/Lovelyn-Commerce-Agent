@@ -59,6 +59,20 @@ def test_cta_uses_campaign_destination():
     assert s["scenes"][-1]["beat"] == "cta"
 
 
+def test_amazon_brief_and_video_use_associates_disclosure():
+    brief = build_brief(
+        campaign_id="amazon-need-1", product_name="Pet hair remover",
+        merchant="Amazon", product_url="https://www.amazon.com/dp/B012345678",
+        affiliate_url="https://www.amazon.com/dp/B012345678?tag=owner-20",
+        description="Reusable tool removes dog hair from furniture.",
+        price=None)
+    script = build_script(brief)
+
+    assert "As an Amazon Associate I earn from qualifying purchases." in brief.disclosure
+    assert "As an Amazon Associate I earn from qualifying purchases." in (
+        script["scenes"][-1]["narration"])
+
+
 def test_category_detection():
     assert build_brief(**DEBT).category == "digital"
     tv = build_brief(campaign_id="b8d56c20-c801-4c97-ac8f-936bb5c36cba",

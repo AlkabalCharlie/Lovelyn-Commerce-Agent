@@ -32,6 +32,8 @@ RESEARCH_SIGNALS = (
     "how do i", "how can i", "how to", "any way to", "is there a way",
     "looking for", "does anyone know", "any advice", "tips for",
     "which tool", "which app",
+    "recommend a", "recommend something", "what do you use",
+    "what product", "best product", "best tool", "best way to",
 )
 COMPARISON_SIGNALS = (
     " vs ", "versus", "compared to", "better than", "alternative to",
@@ -50,6 +52,7 @@ OBJECTION_SIGNALS = (
 PURCHASE_SIGNALS = (
     "where can i buy", "where to buy", "where do i get", "buy link",
     "which one should i purchase", "which should i buy", "ready to buy",
+    "what should i buy", "what product should i buy",
     "going to buy", "ordering", "just bought", "worth the price",
     "worth buying", "is there a cheaper", "cheaper alternative",
     "purchase link", "where can i get", "can i buy",

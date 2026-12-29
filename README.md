@@ -48,15 +48,42 @@ they live in repository Secrets (same names).
 - All money math uses integer cents.
 - Targets are weekly: $50 affiliate + $50 owned = $100 combined.
 
-## Research-led digital product workflow
+## Buyer-led Amazon affiliate research
 
-Buyer-intelligence runs can turn repeated, independently observed unmet needs
-into low-cost digital-product hypotheses in the **Digital Product Ideas**
-dashboard. These are research leads, not guaranteed winners. After reviewing
-the evidence, the owner may approve an idea, create the product on a free or
-existing checkout, and enter the real price and verified deliverables. Lovelyn
-then creates a draft campaign; promotion remains blocked until the owner
-reviews, approves, authorizes, and publishes its campaign page. Live,
+Buyer-intelligence runs now prioritize product-seeking discussions in
+consumer-oriented communities, rather than app/software queries and Hacker
+News. The dashboard creates category-based Amazon.com search links and
+category-aware promotion-channel suggestions. These are research leads, not
+verified listings: Lovelyn does not invent ASINs, prices, ratings, images,
+availability, commissions, or tagged affiliate URLs, and it does not scrape
+Amazon.
+
+The [Amazon Creators API documentation](https://affiliate-program.amazon.com/creatorsapi/docs/en-us/introduction)
+currently requires at least 10 qualifying sales in the past 30 days. Until
+the Associates account meets the current API requirements and an authorized
+integration is implemented, manually inspect a search result, create its
+tagged link through Associates Central/SiteStripe, and add the verified
+product and affiliate URL in Lovelyn. Amazon requires
+the disclosure “As an Amazon Associate I earn from qualifying purchases.”
+Disclose clearly on each applicable promotion as well; see the
+[Associates Operating Agreement](https://affiliate-program.amazon.com/help/operating/agreement).
+
+Promotion suggestions distinguish content fit from account or campaign
+readiness. The existing Shorts pipeline can demonstrate an approved product;
+[Pinterest's Merchant Guidelines](https://policy.pinterest.com/en/merchant-guidelines)
+exclude affiliate marketers from merchant features, so affiliate leads must
+not be treated as catalog/Product Pins. Check current platform link policies
+and community rules before publishing.
+
+Previously saved digital-product hypotheses remain in the **Digital Product
+Ideas** dashboard, but buyer-intelligence runs no longer create new digital
+product proposals automatically.
+
+## Existing product campaign workflow
+
+After reviewing evidence, the owner may add a real product and verified facts.
+Lovelyn then creates a draft campaign; promotion remains blocked until the
+owner reviews, approves, authorizes, and publishes its campaign page. Live,
 authorized products can receive fact-bounded Shorts scripts/videos and use the
 configured campaign text-distribution channels.
 
@@ -67,8 +94,7 @@ fallback.
 
 To enable this workflow, follow the ordered setup and verification steps in
 [the Supabase setup instructions](./HUMAN_TASKS.md#supabase-setup-product-ideas-and-shorts).
-The idea brief, checkout, and product creation are free; any external platform
-fees still follow that platform's terms.
+Any external platform fees still follow that platform's terms.
 
 ## Known limitations
 

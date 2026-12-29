@@ -57,17 +57,21 @@ def search_reddit(search_terms, subreddits=None, session=None,
     reddit_scout.py (which this module deliberately mirrors)."""
     session = session or requests
     subreddits = subreddits if subreddits is not None else [
-        "personalfinance", "debtfree", "povertyfinance", "Daytrading",
-        "trading", "stocks", "Forex", "SideProject", "SaaS", "smallbusiness",
+        "BuyItForLife", "HomeImprovement", "CleaningTips", "organization",
+        "gardening", "dogs", "Cooking", "CampingGear", "DIY", "Frugal",
     ]
     evidence = []
     calls = 0
     seen = set()
-    # Search every broad buyer phrase before spending the call budget on
-    # subreddit-specific repeats. The old term-major loop spent 11 of 15
-    # calls on the first phrase and barely reached the remaining queries.
+    # Search every broad phrase first, then rotate phrases across communities
+    # so a small call budget covers both query and category diversity.
     queries = [(term, None) for term in search_terms]
-    queries.extend((term, sub) for sub in subreddits for term in search_terms)
+    if search_terms:
+        queries.extend(
+            (search_terms[(sub_index + offset) % len(search_terms)], sub)
+            for offset in range(len(search_terms))
+            for sub_index, sub in enumerate(subreddits)
+        )
     for term, sub in queries:
         if calls >= max_calls:
             break
@@ -154,7 +158,8 @@ def search_hacker_news(search_terms, session=None,
     return evidence
 
 
-def collect_all(search_terms, session=None, sleep_fn=time.sleep):
+def collect_all(search_terms, session=None, sleep_fn=time.sleep, *,
+                subreddits=None, include_hacker_news=True):
     """Run every enabled source; return (evidence_list, sources_ok, sources_failed).
 
     A source that throws NEVER aborts the run: it is recorded as failed and
@@ -162,10 +167,16 @@ def collect_all(search_terms, session=None, sleep_fn=time.sleep):
     sources_ok, sources_failed = [], []
     all_evidence = []
 
-    for name, fn in (("reddit", search_reddit),
-                     ("hacker_news", search_hacker_news)):
+    sources = [("reddit", lambda: search_reddit(
+        search_terms, subreddits=subreddits, session=session,
+        sleep_fn=sleep_fn))]
+    if include_hacker_news:
+        sources.append(("hacker_news", lambda: search_hacker_news(
+            search_terms, session=session, sleep_fn=sleep_fn)))
+
+    for name, fn in sources:
         try:
-            result = fn(search_terms, session=session, sleep_fn=sleep_fn)
+            result = fn()
         except Exception as exc:  # absolute non-fatal guarantee
             sources_failed.append(f"{name}: {type(exc).__name__}")
             continue

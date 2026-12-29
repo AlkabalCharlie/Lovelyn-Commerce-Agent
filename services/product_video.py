@@ -11,6 +11,7 @@ caller flags the campaign for review instead of generating generic promo.
 """
 from dataclasses import dataclass, field
 
+from services.affiliate_disclosures import disclosure_for_affiliate
 from services.content_packages import PRODUCT_FACTS
 
 
@@ -48,6 +49,7 @@ def build_brief(campaign_id: str, product_name: str, merchant: str,
     disclosure = known["disclosure"] if known else (
         "Disclosure: affiliate link - we may earn a commission at no extra "
         "cost to you.")
+    disclosure = disclosure_for_affiliate(merchant, dest, disclosure)
     if not facts:
         # Fall back to DB facts only; require at least a description.
         if not (description or "").strip():
