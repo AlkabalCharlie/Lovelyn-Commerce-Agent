@@ -303,6 +303,17 @@ def test_amazon_research_creates_searches_not_listing_facts_or_affiliate_links()
         "asin", "price", "rating", "availability", "commission"))
 
 
+def test_exploratory_amazon_category_searches_exist_without_demand_data():
+    from services.affiliate_product_research import build_category_searches
+
+    searches = build_category_searches()
+
+    assert len(searches) >= 10
+    assert searches[0]["url"].startswith("https://www.amazon.com/s?")
+    assert all("tag=" not in search["url"] for search in searches)
+    assert all(search["query"] for search in searches)
+
+
 def test_physical_category_uses_need_evidence_and_avoids_word_substrings():
     from services.affiliate_product_research import infer_physical_categories
 

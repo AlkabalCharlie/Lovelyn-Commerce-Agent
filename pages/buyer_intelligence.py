@@ -17,6 +17,7 @@ from database.buyer_repositories import (
 from services.buyer_intent import score_band
 from services.affiliate_product_research import (
     build_amazon_searches,
+    build_category_searches,
     recommend_promotion_channels,
 )
 from services.product_idea_generator import as_list
@@ -33,6 +34,8 @@ runs_repo = BuyerIntelRunRepository()
 
 needs = needs_repo.top_needs(limit=30)
 physical_needs = needs_repo.physical_needs(limit=30)
+today = date.today()
+research_run = runs_repo.get(today)
 if not needs:
     st.info("No buyer needs recorded yet. The daily grind populates this "
             "from public research sources.")
@@ -137,11 +140,28 @@ with tab_amazon:
         "[Pinterest Merchant Guidelines]"
         "(https://policy.pinterest.com/en/merchant-guidelines) exclude "
         "affiliate marketers from merchant features.")
+    if research_run:
+        source_failures = as_list(research_run.get("sources_failed"))
+        st.caption(
+           f"Today's research: {research_run.get('evidence_collected', 0)} "
+           f"new evidence records; sources OK: "
+           f"{', '.join(as_list(research_run.get('sources_ok'))) or 'none'}; "
+           f"source failures: {len(source_failures)}.")
+        if source_failures:
+           st.warning("Research source status: " + "; ".join(source_failures))
     leads = [(n, build_amazon_searches(n)) for n in physical_needs]
     leads = [(n, searches) for n, searches in leads if searches]
     if not leads:
-        st.info("No physical-product category has been identified from the "
-                "current buyer needs yet.")
+        st.info(
+           "No demand-backed physical-product leads were saved from the "
+           "current buyer research.")
+        st.markdown(
+           "**Exploratory Amazon searches** (broad category ideas, not "
+           "evidence-backed recommendations):")
+        for search in build_category_searches():
+           st.markdown(
+               f"- [{search['category_label']}: {search['query']}]"
+               f"(<{search['url']}>)")
     for need, searches in leads:
         with st.expander(
                 f"[{need['intent_score']}/100 · {need['confidence']}] "
@@ -168,8 +188,7 @@ with tab_amazon:
 
 with tab_runs:
     st.subheader("Daily research history")
-    today = date.today()
-    row = runs_repo.get(today)
+    row = research_run
     if row:
         st.markdown(f"**Today ({today}):** evidence "
                     f"{row.get('evidence_collected', 0)}, needs "

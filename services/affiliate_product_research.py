@@ -231,6 +231,24 @@ def build_amazon_searches(
     return searches
 
 
+def build_category_searches(marketplace: str = "amazon.com") -> list[dict]:
+    """Build broad exploratory search links, explicitly not demand-backed."""
+    host = AMAZON_MARKETPLACES.get((marketplace or "").lower())
+    if not host:
+        raise ValueError(f"Unsupported Amazon marketplace: {marketplace}")
+
+    return [
+        {
+            "category": category["key"],
+            "category_label": category["label"],
+            "query": " ".join(category["search_terms"]),
+            "url": (f"https://{host}/s?"
+                    f"{urlencode({'k': ' '.join(category['search_terms'])})}"),
+        }
+        for category in CATEGORY_RULES
+    ]
+
+
 def recommend_promotion_channels(need: dict) -> list[dict]:
     """Recommend channel formats, not guaranteed reach or conversion."""
     categories = set(infer_physical_categories(need))

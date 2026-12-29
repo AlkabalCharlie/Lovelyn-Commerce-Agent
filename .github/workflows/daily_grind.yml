@@ -4,12 +4,6 @@ on:
   schedule:
     - cron: '0 8 * * *'
   workflow_dispatch:
-    inputs:
-      force_buyer_intelligence:
-        description: "Re-run today's buyer research; won't resend today's report"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -57,7 +51,7 @@ jobs:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       COPY_AI_BASE_URL: ${{ secrets.COPY_AI_BASE_URL }}
       COPY_AI_MODEL: ${{ secrets.COPY_AI_MODEL }}
-      BUYER_INTEL_FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force_buyer_intelligence || false }}
+      BUYER_INTEL_FORCE: ${{ github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

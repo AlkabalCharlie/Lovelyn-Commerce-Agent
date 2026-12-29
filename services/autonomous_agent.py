@@ -583,8 +583,9 @@ def run_daily_grind():
         log_repo.log_action("SHORTS", f"Shorts pipeline step failed (non-fatal): {type(exc).__name__}.")
     # 4.8 Buyer intelligence (AIDA research -> scoring -> product matching ->
     # daily email). Entirely NON-FATAL: a research or email failure never
-    # interrupts campaign distribution or publishing. Idempotent per day:
-    # reruns the same date are no-ops (buyer_intel_runs.run_date UNIQUE).
+    # interrupts campaign distribution or publishing. Scheduled runs are
+    # idempotent per day; manual workflow dispatches can explicitly rerun it.
+    intel = {"skipped_reason": "not_run"}
     try:
         from services.buyer_intelligence_daily import run_buyer_intelligence
         intel = run_buyer_intelligence(
@@ -628,6 +629,11 @@ def run_daily_grind():
                f"New leads: {new_leads}, Queued packages: {packages_queued}, "
                f"Winners scaled: {winners}, Revived: {revived}, Killed: {killed}, "
                f"Shorts rendered: {rendered}, Shorts uploaded: {uploaded_count}, "
-               f"Site pages: {pages}.")
+               f"Site pages: {pages}. "
+               f"Buyer research: {intel.get('skipped_reason') or 'completed'}, "
+               f"{intel.get('evidence', 0)} new evidence, "
+               f"{intel.get('needs', 0)} needs, "
+               f"{intel.get('physical_leads', 0)} physical search leads, "
+               f"{len(intel.get('sources_failed') or [])} source failure(s).")
     log_repo.log_action("COMPLETE", summary)
     return summary

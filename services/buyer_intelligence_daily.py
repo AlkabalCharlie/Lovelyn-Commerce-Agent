@@ -81,6 +81,7 @@ def run_buyer_intelligence(run_date: date = None, session=None,
               "matched": 0, "unmet": 0, "email_sent": False,
               "ideas_proposed": 0, "ideas_error": None,
               "physical_leads": 0,
+              "sources_ok": [], "sources_failed": [],
               "email_reason": None, "skipped_reason": None}
 
     try:
@@ -108,6 +109,8 @@ def run_buyer_intelligence(run_date: date = None, session=None,
         sources_failed.append(f"collect_all: {type(exc).__name__}")
         log_repo.log_action("BUYER_INTEL",
                             f"Research collection failed: {type(exc).__name__}.")
+    status["sources_ok"] = sources_ok
+    status["sources_failed"] = sources_failed
 
     evidence_repo = BuyerEvidenceRepository()
     staged = []          # (row, score_result)
