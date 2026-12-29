@@ -111,13 +111,18 @@ def upload_short(video_path: str, title: str, description: str,
 
 
 def _one_time_auth_flow():
-    """CLI helper (python -m services.youtube_upload --auth): prints a
-    refresh token for the owner to store as YOUTUBE_REFRESH_TOKEN."""
+    """CLI helper (python -m services.youtube_upload --auth): obtains a new
+    offline refresh token for the owner to store as YOUTUBE_REFRESH_TOKEN."""
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     client_secret = _get_setting("YOUTUBE_CLIENT_SECRET_FILE") or "client_secret.json"
     flow = InstalledAppFlow.from_client_secrets_file(client_secret, SCOPES)
-    creds = flow.run_local_server(port=0)
+    creds = flow.run_local_server(
+        port=0, access_type="offline", prompt="consent")
+    if not creds.refresh_token:
+        raise RuntimeError(
+            "Google did not return a refresh token. Confirm you authorized "
+            "the expected account and try the consent flow again.")
     print("\nAdd these to .env / GitHub Secrets:\n")
     print(f"YOUTUBE_CLIENT_ID={creds.client_id}")
     print(f"YOUTUBE_CLIENT_SECRET={creds.client_secret}")

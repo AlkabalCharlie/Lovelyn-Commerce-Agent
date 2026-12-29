@@ -163,6 +163,64 @@ def test_credentials_ready_true_when_all_set(monkeypatch):
     assert yu.credentials_ready() is True
 
 
+def test_auth_flow_forces_offline_consent_and_prints_refresh_token(
+        monkeypatch, capsys):
+    import google_auth_oauthlib.flow
+    import services.youtube_upload as yu
+
+    calls = {}
+    credentials = type("Credentials", (), {
+        "client_id": "test-client-id",
+        "client_secret": "test-client-secret",
+        "refresh_token": "test-refresh-token",
+    })()
+
+    class FakeFlow:
+        @classmethod
+        def from_client_secrets_file(cls, filename, scopes):
+            calls["filename"] = filename
+            calls["scopes"] = scopes
+            return cls()
+
+        def run_local_server(self, **kwargs):
+            calls["authorization"] = kwargs
+            return credentials
+
+    monkeypatch.setattr(google_auth_oauthlib.flow, "InstalledAppFlow", FakeFlow)
+    monkeypatch.setattr(yu, "_get_setting", lambda name, default=None: None)
+
+    yu._one_time_auth_flow()
+
+    assert calls["authorization"]["access_type"] == "offline"
+    assert calls["authorization"]["prompt"] == "consent"
+    assert "YOUTUBE_REFRESH_TOKEN=test-refresh-token" in capsys.readouterr().out
+
+
+def test_auth_flow_errors_if_google_returns_no_refresh_token(monkeypatch):
+    import google_auth_oauthlib.flow
+    import services.youtube_upload as yu
+
+    credentials = type("Credentials", (), {
+        "client_id": "test-client-id",
+        "client_secret": "test-client-secret",
+        "refresh_token": None,
+    })()
+
+    class FakeFlow:
+        @classmethod
+        def from_client_secrets_file(cls, filename, scopes):
+            return cls()
+
+        def run_local_server(self, **kwargs):
+            return credentials
+
+    monkeypatch.setattr(google_auth_oauthlib.flow, "InstalledAppFlow", FakeFlow)
+    monkeypatch.setattr(yu, "_get_setting", lambda name, default=None: None)
+
+    with pytest.raises(RuntimeError, match="did not return a refresh token"):
+        yu._one_time_auth_flow()
+
+
 # --- 7/8. Upload response handling --------------------------------------------
 
 def test_successful_upload_returns_video_url(monkeypatch, tmp_path):
