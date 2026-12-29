@@ -40,6 +40,43 @@ def test_short_video_output_path_accepts_database_uuid():
         "media", "shorts", "short-12345678.mp4")
 
 
+def test_missing_rendered_video_is_requeued_for_same_runner_render(tmp_path):
+    from services.autonomous_agent import _requeue_rendered_short_if_file_missing
+
+    item = {
+        "id": UUID("12345678-1234-5678-1234-567812345678"),
+        "title": "Retry the Short",
+        "video_path": str(tmp_path / "expired-runner-file.mp4"),
+    }
+    status_changes = []
+    logs = []
+
+    requeued = _requeue_rendered_short_if_file_missing(
+        item,
+        lambda queue_id, status, error=None: (
+            status_changes.append((queue_id, status, error)) or True),
+        lambda *entry: logs.append(entry),
+    )
+
+    assert requeued is True
+    assert status_changes[0][0:2] == (item["id"], "queued")
+    assert "unavailable" in status_changes[0][2]
+    assert logs and logs[0][0] == "SHORTS"
+
+
+def test_existing_rendered_video_is_not_requeued(tmp_path):
+    from services.autonomous_agent import _requeue_rendered_short_if_file_missing
+
+    video_path = tmp_path / "video.mp4"
+    video_path.write_bytes(b"video")
+    item = {"id": UUID("12345678-1234-5678-1234-567812345678"),
+            "title": "Keep the Short", "video_path": str(video_path)}
+
+    assert _requeue_rendered_short_if_file_missing(
+        item, lambda *args, **kwargs: pytest.fail("must not requeue"),
+        lambda *args: pytest.fail("must not log a requeue")) is False
+
+
 # --- 1. Package generation ---------------------------------------------------
 
 def test_package_generation_fact_bounded():

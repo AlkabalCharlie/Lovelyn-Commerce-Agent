@@ -60,6 +60,18 @@ def _short_video_output_path(queue_item_id: str | UUID) -> str:
     return os.path.join("media", "shorts", f"short-{str(queue_item_id)[:8]}.mp4")
 
 
+def _requeue_rendered_short_if_file_missing(item, set_status, log_action) -> bool:
+    video_path = item.get("video_path")
+    if video_path and os.path.isfile(video_path):
+        return False
+    reason = "rendered video file is unavailable on this runner; queued for re-render"
+    if not set_status(item["id"], "queued", error=reason):
+        raise RuntimeError(f"Could not requeue rendered Short {item['id']}.")
+    log_action("SHORTS", f"Requeued '{item['title'][:60]}' because its video "
+                         "file was not present on this runner.")
+    return True
+
+
 def run_daily_grind():
     prod_repo = ProductRepository()
     camp_repo = CampaignRepository()
@@ -483,6 +495,11 @@ def run_daily_grind():
                                           "(install ffmpeg; queue unchanged).")
         else:
             for _ in range(MAX_SHORTS_PER_RUN):
+                item = claim_next_rendered_for_upload()
+                if not item or not _requeue_rendered_short_if_file_missing(
+                        item, set_status, log_repo.log_action):
+                    break
+            for _ in range(MAX_SHORTS_PER_RUN):
                 item = claim_next_short_for_render()
                 if not item:
                     break
@@ -537,6 +554,7 @@ def run_daily_grind():
                 else:
                     set_status(item["id"], "rendered", error=vid_or_reason)
                     log_repo.log_action("SHORTS", f"Upload not completed: {vid_or_reason[:160]}")
+                    break
         else:
             log_repo.log_action("SHORTS", "YouTube credentials missing - rendered videos "
                                           "wait in queue (owner setup: services/youtube_upload.py docstring).")
